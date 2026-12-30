@@ -1,1 +1,33 @@
 # StremGlow
+
+Real HDR in Stremio on Linux, and a glow for video that was never made in HDR, such as most anime.
+
+StremGlow is a small set of changes on top of the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell). It is meant to stay the Stremio you know, with your own add-ons.
+
+**Status: just started. There is no app to install yet.** See [the plan](docs/PLAN.md).
+
+**Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
+
+## What it will do
+- **HDR films and series:** shown as real HDR, inside Stremio.
+- **Normal video, such as anime:** bright parts like lights, magic and the sky may glow. Dark and middle tones stay as they are. You can turn it off and choose how strong it is. It is an effect: it cannot bring back detail that was never in the video.
+
+## What is here
+| Path | What it is |
+|---|---|
+| `stremio-version.txt` | The Stremio version we build on |
+| `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
+| `patches/` | Our changes to Stremio (none yet) |
+| `shaders/anime-glow.glsl` | The glow for normal video, first version |
+| `scripts/test-glow.py` | Measures the glow, without opening a window |
+
+## When Stremio gets an update
+1. Put the new version and its commit in `stremio-version.txt`.
+2. Run `scripts/get-stremio.sh`. It stops with a message if one of our changes no longer fits.
+3. Fix that change if needed, build and test.
+
+## Made with AI
+The changes in this project were written with AI (Claude). They build on the work of Stremio, Stremio Turbo and mpv. Every project we used or learned from is in [NOTICE.md](NOTICE.md).
+
+## Licence
+[GPL-3.0](LICENSE), the same as Stremio for Linux.

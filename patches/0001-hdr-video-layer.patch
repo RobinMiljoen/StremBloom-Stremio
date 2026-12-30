@@ -1,0 +1,1030 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 7737f33..d907a3b 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2638,6 +2638,7 @@ dependencies = [
+  "tracing",
+  "tracing-subscriber",
+  "url",
++ "wayland-protocols",
+  "webkit6",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index 8e80d22..62d8783 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -18,6 +18,7 @@ offline-build = []
+ gtk = { package = "gtk4", version = "0.11.4", features = ["v4_20"] }
+ gdk-wayland = { package = "gdk4-wayland", version = "0.11.4", features = ["v4_20", "wayland_crate"] }
+ adw = { package = "libadwaita", version = "0.9.2", features = ["v1_8"] }
++wayland-protocols = { version = "0.32.12", features = ["client", "staging"] }
+ webkit = { package = "webkit6", version = "0.6.1", features = ["v2_52"] }
+ ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
+ ksni = "0.3.6"
+diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
+index 4b27287..b06bc4e 100644
+--- a/flatpak/com.stremio.Stremio.Devel.json
++++ b/flatpak/com.stremio.Stremio.Devel.json
+@@ -126,8 +126,12 @@
+                     "sources": [
+                         {
+                             "type": "archive",
+-                            "url": "https://github.com/mpv-player/mpv/archive/v0.41.0.tar.gz",
+-                            "sha256": "ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209"
++                            "url": "https://github.com/mpv-player/mpv/archive/v0.42.0.tar.gz",
++                            "sha256": "bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd"
++                        },
++                        {
++                            "type": "patch",
++                            "path": "mpv-wayland-wid.patch"
+                         }
+                     ],
+                     "modules": [
+@@ -157,7 +161,7 @@
+                                 {
+                                     "type": "git",
+                                     "url": "https://github.com/haasn/libplacebo.git",
+-                                    "tag": "v7.360.1"
++                                    "tag": "v7.387.0"
+                                 }
+                             ]
+                         },
+diff --git a/flatpak/mpv-wayland-wid.patch b/flatpak/mpv-wayland-wid.patch
+new file mode 100644
+index 0000000..090f42e
+--- /dev/null
++++ b/flatpak/mpv-wayland-wid.patch
+@@ -0,0 +1,600 @@
++Lets libmpv draw on a Wayland surface of the app (--wid), with its own colours.
++From Stremio Turbo, deps/mpv, https://github.com/brunokinast/stremio-turbo (only the Wayland part).
++Licence: as mpv, https://github.com/mpv-player/mpv
++
++--- a/video/out/opengl/context_wayland.c
+++++ b/video/out/opengl/context_wayland.c
++@@ -187,7 +187,9 @@
++         eglDestroyContext(p->egl_display, p->egl_context);
++         p->egl_context = NULL;
++     }
++-    eglTerminate(p->egl_display);
+++    // Embedded, the display is the host's connection, and EGL gives both the same EGLDisplay.
+++    if (!ctx->vo->wl || !ctx->vo->wl->parent)
+++        eglTerminate(p->egl_display);
++ 
++     vo_wayland_uninit(ctx->vo);
++ }
++--- a/video/out/vulkan/common.h
+++++ b/video/out/vulkan/common.h
++@@ -32,6 +32,7 @@
++ struct mpvk_ctx {
++     pl_log pllog;
++     pl_vk_inst vkinst;
+++    bool keep_vkinst; // set before mpvk_init: vkinst is the one these contexts share, never destroyed
++     pl_vulkan vulkan;
++     pl_gpu gpu; // points to vulkan->gpu for convenience
++     pl_swapchain swapchain;
++--- a/video/out/vulkan/context_wayland.c
+++++ b/video/out/vulkan/context_wayland.c
++@@ -86,6 +86,11 @@
++     struct mpvk_ctx *vk = &p->vk;
++     int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
++ 
+++    /* Embedded, the host may draw its window with Vulkan too, and NVIDIA's driver (seen with 620.85)
+++     * crashes in the host's next frame after another instance that drew on Wayland is destroyed.
+++     * Not with --gpu-debug, whose messages go to the log of the output that created the instance. */
+++    vk->keep_vkinst = ctx->vo->opts->WinID > 0 && !ctx->opts.debug;
+++
++     if (!mpvk_init(vk, ctx, VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME))
++         goto error;
++ 
++--- a/video/out/vulkan/utils.c
+++++ b/video/out/vulkan/utils.c
++@@ -1,5 +1,23 @@
++ #include "video/out/placebo/utils.h"
++ #include "utils.h"
+++#include "osdep/threads.h"
+++
+++// For mpvk_ctx.keep_vkinst, from the first such context on.
+++static mp_static_mutex kept_vkinst_lock = MP_STATIC_MUTEX_INITIALIZER;
+++static pl_vk_inst kept_vkinst;
+++
+++static pl_vk_inst create_vkinst(struct mpvk_ctx *vk, const struct pl_vk_inst_params *params)
+++{
+++    if (!vk->keep_vkinst)
+++        return pl_vk_inst_create(vk->pllog, params);
+++
+++    mp_mutex_lock(&kept_vkinst_lock);
+++    if (!kept_vkinst)
+++        kept_vkinst = pl_vk_inst_create(vk->pllog, params);
+++    pl_vk_inst vkinst = kept_vkinst;
+++    mp_mutex_unlock(&kept_vkinst_lock);
+++    return vkinst;
+++}
++ 
++ bool mpvk_init(struct mpvk_ctx *vk, struct ra_ctx *ctx, const char *surface_ext)
++ {
++@@ -13,7 +31,7 @@
++     };
++ 
++     mppl_log_set_probing(vk->pllog, true);
++-    vk->vkinst = pl_vk_inst_create(vk->pllog, &(struct pl_vk_inst_params) {
+++    vk->vkinst = create_vkinst(vk, &(struct pl_vk_inst_params) {
++         .debug = ctx->opts.debug,
++         .debug_extra = ctx->opts.debug,
++         .extensions = exts,
++@@ -42,6 +60,8 @@
++         vk->surface = VK_NULL_HANDLE;
++     }
++ 
+++    if (vk->keep_vkinst)
+++        vk->vkinst = NULL;
++     pl_vk_inst_destroy(&vk->vkinst);
++     pl_log_destroy(&vk->pllog);
++ }
++--- a/video/out/wayland_common.c
+++++ b/video/out/wayland_common.c
++@@ -336,6 +336,8 @@
++ static void request_decoration_mode(struct vo_wayland_state *wl, uint32_t mode);
++ static void rescale_geometry(struct vo_wayland_state *wl, double old_scale);
++ static void set_geometry(struct vo_wayland_state *wl, bool resize);
+++static void set_input_region(struct vo_wayland_state *wl, bool passthrough);
+++static void set_embedded_geometry(struct vo_wayland_state *wl);
++ static void set_surface_scaling(struct vo_wayland_state *wl);
++ static void update_output_scaling(struct vo_wayland_state *wl);
++ static void update_output_geometry(struct vo_wayland_state *wl);
++@@ -1669,6 +1671,10 @@
++ {
++     struct vo_wayland_state *wl = data;
++ 
+++    // Embedded: the output is one of the host's.
+++    if (wl->parent)
+++        return;
+++
++     if (wl->current_output) {
++         wl->old_output_geometry = wl->current_output->geometry;
++         wl->old_geometry = wl->geometry;
++@@ -1705,6 +1711,9 @@
++ {
++     struct vo_wayland_state *wl = data;
++ 
+++    if (wl->parent)
+++        return;
+++
++     if (wl->current_output) {
++         wl->old_output_geometry = wl->current_output->geometry;
++         wl->old_geometry = wl->geometry;
++@@ -1755,6 +1764,8 @@
++     if (!wl->current_output) {
++         wl->scaling = wl->pending_scaling;
++         wl->scaling_factor = scale;
+++        if (wl->parent)
+++            set_embedded_geometry(wl);
++     }
++ }
++ 
++@@ -2022,6 +2033,8 @@
++     if (!wl->current_output) {
++         wl->scaling = wl->pending_scaling;
++         wl->scaling_factor = wl->scaling / WAYLAND_SCALE_FACTOR;
+++        if (wl->parent)
+++            set_embedded_geometry(wl);
++     }
++ }
++ 
++@@ -2597,6 +2610,9 @@
++     if (fback)
++         remove_feedback(fback_pool, fback);
++ 
+++    // Embedded, the display's refresh rate is only known from here.
+++    if (wl->parent && wl->refresh_interval != refresh_nsec)
+++        wl->pending_vo_events |= VO_EVENT_WIN_STATE;
++     wl->refresh_interval = (int64_t)refresh_nsec;
++ 
++     // Very similar to oml_sync_control, in this case we assume that every
++@@ -2843,7 +2859,9 @@
++         wl->devman = wl_registry_bind(reg, id, &wl_data_device_manager_interface, ver);
++     }
++ 
++-    if (!strcmp(interface, wl_output_interface.name) && (ver >= 2) && found++) {
+++    /* Embedded: every surface of a connection enters every wl_output bound on it, so the host's would
+++     * enter ones it doesn't know. */
+++    if (!strcmp(interface, wl_output_interface.name) && !wl->parent && (ver >= 2) && found++) {
++         struct vo_wayland_output *output = talloc_zero(wl, struct vo_wayland_output);
++ 
++         output->wl     = wl;
++@@ -2857,7 +2875,7 @@
++         wl_list_insert(&wl->output_list, &output->link);
++     }
++ 
++-    if (!strcmp(interface, wl_seat_interface.name) && found++) {
+++    if (!strcmp(interface, wl_seat_interface.name) && !wl->parent && found++) {
++         if (ver < 5)
++             MP_WARN(wl, "Scrolling won't work because the compositor doesn't "
++                         "support version 5 of wl_seat protocol!\n");
++@@ -3204,11 +3222,19 @@
++ }
++ 
++ #if HAVE_WAYLAND_PROTOCOLS_1_41
+++// The color manager, for requests whose new objects belong to color_queue from the start (set
+++// afterwards, their events could already have been read into another queue).
+++static struct wp_color_manager_v1 *cm_color_queue_manager(struct vo_wayland_state *wl)
+++{
+++    struct wp_color_manager_v1 *manager = wl_proxy_create_wrapper(wl->color_manager);
+++    wl_proxy_set_queue((struct wl_proxy *)manager, wl->color_queue);
+++    return manager;
+++}
+++
++ static void cm_dispatch_color_queue(struct vo_wayland_state *wl,
++                                     struct wp_image_description_v1 *image_description)
++ {
++     wl->image_description_pending = true;
++-    wl_proxy_set_queue((struct wl_proxy *)image_description, wl->color_queue);
++     wp_image_description_v1_add_listener(image_description, &image_description_listener, wl);
++     while (wl->image_description_pending)
++         if (wl_display_dispatch_queue(wl->display, wl->color_queue) < 0)
++@@ -3290,6 +3316,37 @@
++     return true;
++ }
++ 
+++// --wid: a subsurface of the host's surface instead of a window. The host commits nothing for it:
+++// adding a subsurface applies with the parent's next commit, made at the end of vo_wayland_init.
+++static bool create_embedded_surface(struct vo_wayland_state *wl)
+++{
+++    if (!wl->subcompositor) {
+++        MP_ERR(wl, "Compositor doesn't support the %s protocol, needed by --wid!\n",
+++               wl_subcompositor_interface.name);
+++        return false;
+++    }
+++    wl->parent_subsurface = wl_subcompositor_get_subsurface(wl->subcompositor, wl->surface, wl->parent);
+++    wl_subsurface_set_desync(wl->parent_subsurface);
+++    set_input_region(wl, true);
+++    wl->surface_configured = true; // no xdg_surface to wait for
+++    return true;
+++}
+++
+++// Embedded, --geometry is the size the host gives the video, in its surface's coordinates.
+++static void set_embedded_geometry(struct vo_wayland_state *wl)
+++{
+++    const struct m_geometry *geo = &wl->opts->geometry;
+++    const int width = geo->wh_valid && geo->w > 0 ? geo->w : 1;
+++    const int height = geo->wh_valid && geo->h > 0 ? geo->h : 1;
+++    wl->locked_size = true;
+++    wl->scaling_factor = wl->scaling / WAYLAND_SCALE_FACTOR;
+++    wl->surface_local = (struct mp_rect){0, 0, width, height};
+++    wl->window_size = (struct mp_rect){0, 0, handle_round(wl->scaling, width),
+++                                             handle_round(wl->scaling, height)};
+++    wl->geometry = wl->window_size;
+++    wl->pending_vo_events |= VO_EVENT_RESIZE;
+++}
+++
++ static void destroy_offer(struct vo_wayland_data_offer *o)
++ {
++     TA_FREEP(&o->mime_type);
++@@ -3302,7 +3359,7 @@
++ 
++ static void do_minimize(struct vo_wayland_state *wl)
++ {
++-    if (wl->opts->window_minimized)
+++    if (wl->opts->window_minimized && wl->xdg_toplevel)
++         xdg_toplevel_set_minimized(wl->xdg_toplevel);
++ }
++ 
++@@ -3348,11 +3405,12 @@
++ 
++     struct wp_image_description_v1 *image_description =
++         wp_color_management_surface_feedback_v1_get_preferred(wl->color_surface_feedback);
+++    // Set before the request, so its answer can't be read into another queue first.
+++    struct wl_event_queue *image_description_info_queue = wl_display_create_queue_with_name(wl->display, "image description info queue");
+++    wl_proxy_set_queue((struct wl_proxy *)image_description, image_description_info_queue);
++     struct wp_image_description_info_v1 *description_info =
++         wp_image_description_v1_get_information(image_description);
++-    struct wl_event_queue *image_description_info_queue = wl_display_create_queue_with_name(wl->display, "image description info queue");
++     wl->image_description_info_done = false;
++-    wl_proxy_set_queue((struct wl_proxy *)description_info, image_description_info_queue);
++     wp_image_description_info_v1_add_listener(description_info, &image_description_info_listener, wd);
++     while (wl_display_dispatch_queue(wl->display, image_description_info_queue) > 0)
++         if (wl->image_description_info_done)
++@@ -3696,7 +3754,9 @@
++     struct wp_image_description_v1 *image_description;
++     // scRGB has dedicated creator, and not using the generic one.
++     if (color->transfer == PL_COLOR_TRC_SCRGB && wl->supports_scrgb) {
++-        image_description = wp_color_manager_v1_create_windows_scrgb(wl->color_manager);
+++        struct wp_color_manager_v1 *manager = cm_color_queue_manager(wl);
+++        image_description = wp_color_manager_v1_create_windows_scrgb(manager);
+++        wl_proxy_wrapper_destroy(manager);
++         cm_dispatch_color_queue(wl, image_description);
++         return;
++     }
++@@ -3719,8 +3779,10 @@
++                m_opt_choice_str(pl_csp_prim_names, color->primaries),
++                m_opt_choice_str(pl_csp_trc_names, color->transfer));
++ 
+++    struct wp_color_manager_v1 *manager = cm_color_queue_manager(wl);
++     struct wp_image_description_creator_params_v1 *image_creator_params =
++-        wp_color_manager_v1_create_parametric_creator(wl->color_manager);
+++        wp_color_manager_v1_create_parametric_creator(manager);
+++    wl_proxy_wrapper_destroy(manager);
++     wp_image_description_creator_params_v1_set_primaries_named(image_creator_params, primaries);
++     wp_image_description_creator_params_v1_set_tf_named(image_creator_params, transfer);
++ 
++@@ -3949,6 +4011,10 @@
++ {
++     struct vo *vo = wl->vo;
++     struct mp_vo_opts *opts = wl->opts;
+++    if (wl->parent) {
+++        set_embedded_geometry(wl);
+++        return;
+++    }
++     if (!wl->current_output)
++         return;
++ 
++@@ -3985,7 +4051,7 @@
++ 
++ static void set_input_region(struct vo_wayland_state *wl, bool passthrough)
++ {
++-    if (passthrough) {
+++    if (passthrough || wl->parent) {
++         struct wl_region *region = wl_compositor_create_region(wl->compositor);
++         wl_surface_set_input_region(wl->surface, region);
++         wl_region_destroy(region);
++@@ -4082,6 +4148,8 @@
++ 
++ static void toggle_fullscreen(struct vo_wayland_state *wl)
++ {
+++    if (!wl->xdg_toplevel)
+++        return;
++     bool specific_screen = wl->opts->fsscreen_id >= 0 || wl->opts->fsscreen_name;
++     if (wl->opts->fullscreen && !specific_screen) {
++         xdg_toplevel_set_fullscreen(wl->xdg_toplevel, NULL);
++@@ -4111,6 +4179,8 @@
++ 
++ static void toggle_maximized(struct vo_wayland_state *wl)
++ {
+++    if (!wl->xdg_toplevel)
+++        return;
++     if (wl->opts->window_maximized) {
++         xdg_toplevel_set_maximized(wl->xdg_toplevel);
++     } else {
++@@ -4121,6 +4191,8 @@
++ 
++ static void update_app_id(struct vo_wayland_state *wl)
++ {
+++    if (!wl->xdg_toplevel)
+++        return;
++     xdg_toplevel_set_app_id(wl->xdg_toplevel, wl->opts->appid);
++ }
++ 
++@@ -4164,6 +4236,8 @@
++ 
++ static int update_window_title(struct vo_wayland_state *wl, const char *title)
++ {
+++    if (!wl->xdg_toplevel)
+++        return VO_NOTIMPL;
++     /* The xdg-shell protocol requires that the title is UTF-8. */
++     void *tmp = talloc_new(NULL);
++     struct bstr b_title = bstr_sanitize_utf8_latin1(tmp, bstr0(title));
++@@ -4182,8 +4256,8 @@
++         {.fd = wl->wakeup_pipe[0], .events = POLLIN },
++     };
++ 
++-    while (wl_display_prepare_read(wl->display) != 0)
++-        wl_display_dispatch_pending(wl->display);
+++    while (wl_display_prepare_read_queue(wl->display, wl->queue) != 0)
+++        wl_display_dispatch_queue_pending(wl->display, wl->queue);
++     wl_display_flush(wl->display);
++ 
++     mp_poll(fds, nfds, timeout_ns);
++@@ -4203,7 +4277,7 @@
++     if (fds[1].revents & POLLIN)
++         mp_flush_wakeup_pipe(wl->wakeup_pipe[0]);
++ 
++-    wl_display_dispatch_pending(wl->display);
+++    wl_display_dispatch_queue_pending(wl->display, wl->queue);
++ }
++ 
++ static void xdg_activate(struct vo_wayland_state *wl)
++@@ -4258,7 +4332,7 @@
++ {
++     struct vo_wayland_state *wl = vo->wl;
++     struct mp_vo_opts *opts = wl->opts;
++-    wl_display_dispatch_pending(wl->display);
+++    wl_display_dispatch_queue_pending(wl->display, wl->queue);
++ 
++     switch (request) {
++     case VOCTRL_CHECK_EVENTS: {
++@@ -4355,6 +4429,8 @@
++         return VO_TRUE;
++     }
++     case VOCTRL_SET_UNFS_WINDOW_SIZE: {
+++        if (wl->parent)
+++            return VO_NOTIMPL;
++         int *s = arg;
++         wl->window_size.x0 = 0;
++         wl->window_size.y0 = 0;
++@@ -4365,7 +4441,7 @@
++         if (!wl->opts->fullscreen && !wl->tiled) {
++             if (wl->opts->window_maximized) {
++                 xdg_toplevel_unset_maximized(wl->xdg_toplevel);
++-                wl_display_dispatch_pending(wl->display);
+++                wl_display_dispatch_queue_pending(wl->display, wl->queue);
++                 /* Make sure the compositor let us unmaximize */
++                 if (wl->opts->window_maximized)
++                     return VO_TRUE;
++@@ -4376,6 +4452,12 @@
++         return VO_TRUE;
++     }
++     case VOCTRL_GET_DISPLAY_FPS: {
+++        if (wl->parent) {
+++            if (wl->refresh_interval <= 0)
+++                return VO_NOTAVAIL;
+++            *(double *)arg = 1e9 / wl->refresh_interval;
+++            return VO_TRUE;
+++        }
++         struct vo_wayland_output *out;
++         if (wl->current_output) {
++             out = wl->current_output;
++@@ -4388,6 +4470,8 @@
++         return VO_TRUE;
++     }
++     case VOCTRL_GET_DISPLAY_RES: {
+++        if (wl->parent)
+++            return VO_NOTAVAIL;
++         struct vo_wayland_output *out;
++         if (wl->current_output) {
++             out = wl->current_output;
++@@ -4549,7 +4633,10 @@
++     wl_list_init(&wl->seat_list);
++     wl_list_init(&wl->tranche_list);
++ 
++-    wl->display = wl_display_connect(NULL);
+++    if (wl->opts->WinID > 0)
+++        wl->parent = (struct wl_surface *)(intptr_t)wl->opts->WinID;
+++    wl->display = wl->parent ? wl_proxy_get_display((struct wl_proxy *)wl->parent)
+++                             : wl_display_connect(NULL);
++     if (!wl->display) {
++         MP_MSG(wl, vo->probing ? MSGL_V : MSGL_FATAL,
++                "Couldn't connect to Wayland display: %s\n", strerror(errno));
++@@ -4564,11 +4651,16 @@
++         wl->session_file = session_file(wl, wl->opts->wayland_session, vo);
++ #endif
++ 
++-    wl->registry = wl_display_get_registry(wl->display);
+++    /* Everything bound from the registry inherits its queue. */
+++    wl->queue = wl_display_create_queue_with_name(wl->display, "mpv");
+++    struct wl_display *display = wl_proxy_create_wrapper(wl->display);
+++    wl_proxy_set_queue((struct wl_proxy *)display, wl->queue);
+++    wl->registry = wl_display_get_registry(display);
+++    wl_proxy_wrapper_destroy(display);
++     wl_registry_add_listener(wl->registry, &registry_listener, wl);
++ 
++     /* Do a roundtrip to run the registry */
++-    wl_display_roundtrip(wl->display);
+++    wl_display_roundtrip_queue(wl->display, wl->queue);
++ 
++     if (!wl->surface) {
++         MP_FATAL(wl, "Compositor doesn't support %s (ver. 4)\n",
++@@ -4582,7 +4674,7 @@
++         goto err;
++     }
++ 
++-    if (wl_list_empty(&wl->output_list)) {
+++    if (!wl->parent && wl_list_empty(&wl->output_list)) {
++         MP_FATAL(wl, "No outputs found or compositor doesn't support %s (ver. 2)\n",
++                  wl_output_interface.name);
++         goto err;
++@@ -4598,10 +4690,12 @@
++     if (!create_viewports(wl))
++         goto err;
++ 
++-    if (!create_xdg_surface(wl))
+++    if (wl->parent ? !create_embedded_surface(wl) : !create_xdg_surface(wl))
++         goto err;
++ 
++-    if (wl->xdg_activation) {
+++    if (wl->parent) {
+++        /* The host activates its own window. */
+++    } else if (wl->xdg_activation) {
++         xdg_activate(wl);
++     } else {
++         MP_VERBOSE(wl, "Compositor doesn't support the %s protocol!\n",
++@@ -4683,7 +4777,9 @@
++                    wp_presentation_interface.name);
++     }
++ 
++-    if (wl->xdg_decoration_manager) {
+++    if (wl->parent) {
+++        /* The host's window has the decorations. */
+++    } else if (wl->xdg_decoration_manager) {
++         wl->xdg_toplevel_decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(wl->xdg_decoration_manager, wl->xdg_toplevel);
++         zxdg_toplevel_decoration_v1_add_listener(wl->xdg_toplevel_decoration, &decoration_listener, wl);
++         request_decoration_mode(
++@@ -4736,12 +4832,14 @@
++     // Do a commit without any buffer attached to ensure the compositor
++     // configures the surface.
++     wl_surface_commit(wl->surface);
+++    if (wl->parent)
+++        wl_surface_commit(wl->parent);
++ 
++     // Block until the compositor has configured the surface. Since all requests
++     // are processed in order, this also ensures that all requests preceding
++     // the above surface commit have also been seen by the compositor.
++     while (!wl->surface_configured) {
++-        if (wl_display_dispatch(wl->display) < 0)
+++        if (wl_display_dispatch_queue(wl->display, wl->queue) < 0)
++             goto err;
++     }
++ 
++@@ -4758,7 +4856,7 @@
++ 
++     MP_VERBOSE(wl, "Reconfiguring!\n");
++ 
++-    if (!wl->current_output) {
+++    if (!wl->current_output && !wl->parent) {
++         wl->current_output = find_output(wl);
++         if (!wl->current_output)
++             return false;
++@@ -4820,8 +4918,8 @@
++     mp_input_put_key(wl->vo->input_ctx, MP_INPUT_RELEASE_ALL);
++ 
++     // Ensure that any in-flight vo_wayland_preferred_description_info get deallocated.
++-    if (wl->display)
++-        wl_display_roundtrip(wl->display);
+++    if (wl->queue)
+++        wl_display_roundtrip_queue(wl->display, wl->queue);
++ 
++     if (wl->compositor)
++         wl_compositor_destroy(wl->compositor);
++@@ -4928,21 +5026,26 @@
++     if (wl->single_pixel_manager)
++         wp_single_pixel_buffer_manager_v1_destroy(wl->single_pixel_manager);
++ 
+++    /* Subsurfaces go before their surfaces: a compositor may drop them with the surface, and
+++     * destroying one after that is a protocol error, fatal to the host when embedded. */
+++    if (wl->parent_subsurface)
+++        wl_subsurface_destroy(wl->parent_subsurface);
+++
+++    if (wl->osd_subsurface)
+++        wl_subsurface_destroy(wl->osd_subsurface);
+++
+++    if (wl->video_subsurface)
+++        wl_subsurface_destroy(wl->video_subsurface);
+++
++     if (wl->surface)
++         wl_surface_destroy(wl->surface);
++ 
++     if (wl->osd_surface)
++         wl_surface_destroy(wl->osd_surface);
++ 
++-    if (wl->osd_subsurface)
++-        wl_subsurface_destroy(wl->osd_subsurface);
++-
++     if (wl->video_surface)
++         wl_surface_destroy(wl->video_surface);
++ 
++-    if (wl->video_subsurface)
++-        wl_subsurface_destroy(wl->video_subsurface);
++-
++     if (wl->wm_base)
++         xdg_wm_base_destroy(wl->wm_base);
++ 
++@@ -4983,8 +5086,13 @@
++         xdg_session_v1_destroy(wl->xdg_session);
++ #endif
++ 
++-    if (wl->display)
+++    if (wl->queue)
+++        wl_event_queue_destroy(wl->queue);
+++
+++    if (wl->display && !wl->parent)
++         wl_display_disconnect(wl->display);
+++    else if (wl->display)
+++        wl_display_flush(wl->display);
++ 
++     if (wl->compositor_format_size)
++         munmap(wl->compositor_format_map, wl->compositor_format_size);
++@@ -5033,10 +5141,11 @@
++     /* If the compositor does not have presentation time, we cannot be sure
++      * that this wait is accurate. Do a hacky block with wl_display_roundtrip. */
++     if (!wl->use_present && !wl_display_get_error(wl->display))
++-        wl_display_roundtrip(wl->display);
+++        wl_display_roundtrip_queue(wl->display, wl->queue);
++ 
++-    /* Only use this heuristic if the compositor doesn't support the suspended state. */
++-    if (wl->frame_wait && xdg_toplevel_get_version(wl->xdg_toplevel) < 6) {
+++    /* Only use this heuristic if the compositor doesn't support the suspended state
+++     * (or there is no toplevel to have it: embedded). */
+++    if (wl->frame_wait && (!wl->xdg_toplevel || xdg_toplevel_get_version(wl->xdg_toplevel) < 6)) {
++         // Only consider consecutive missed callbacks.
++         if (wl->timeout_count > 1) {
++             wl->hidden = true;
++--- a/video/out/wayland_common.h
+++++ b/video/out/wayland_common.h
++@@ -62,6 +62,7 @@
++     struct wl_compositor    *compositor;
++     struct wl_subcompositor *subcompositor;
++     struct wl_display       *display;
+++    struct wl_event_queue   *queue;     // every object's events, on this VO's thread
++     struct wl_registry      *registry;
++     struct wl_shm           *shm;
++     struct wl_fixes         *fixes;
++@@ -73,6 +74,10 @@
++     struct wl_subsurface    *video_subsurface;
++     struct wl_event_queue   *color_queue;
++ 
+++    /* Embedded (--wid): drawn on a subsurface of the host's surface, over the host's connection */
+++    struct wl_surface       *parent;
+++    struct wl_subsurface    *parent_subsurface;
+++
++     /* Geometry */
++     struct mp_rect geometry;
++     struct mp_rect window_size;
++--- a/DOCS/man/options.rst
+++++ b/DOCS/man/options.rst
++@@ -3865,6 +3865,15 @@
++     ``--hwdec=mediacodec`` for direct rendering using MediaCodec, or with
++     ``--vo=gpu --gpu-context=android`` (with or without ``--hwdec=mediacodec``).
++ 
+++    On Wayland, the ID is interpreted as ``wl_surface *``. Pass it as a value
+++    cast to ``intptr_t``. mpv draws on a desynchronized subsurface of it, over
+++    the surface's own connection, and takes no input. Wayland doesn't tell a
+++    client the size of another surface, so ``--geometry=<W>x<H>`` sets the
+++    video's, in the parent surface's coordinates, and can be changed at runtime.
+++    mpv commits the parent surface once, to add its subsurface: give it a
+++    surface no other thread draws on (for example a subsurface of the window).
+++    Only libmpv can use this.
+++
++     .. note::
++ 
++         On win32, if desktop wallpaper transition occurs (e.g. setting desktop
+diff --git a/src/app/style.css b/src/app/style.css
+index cbf5ed6..95cb51b 100644
+--- a/src/app/style.css
++++ b/src/app/style.css
+@@ -6,6 +6,17 @@ headerbar.kde {
+     min-height: 0px;
+ }
+ 
++/* StremGlow: the video lies under the window (video/layer.rs) */
++window.video-layer {
++    background: none;
++    border-bottom-left-radius: 0;
++    border-bottom-right-radius: 0;
++}
++
++window.video-layer headerbar {
++    background-color: var(--window-bg-color);
++}
++
+ window.undecorated {
+     padding: 0;
+     box-shadow: none;
+diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
+index 93364c6..4823053 100644
+--- a/src/app/video/imp.rs
++++ b/src/app/video/imp.rs
+@@ -16,7 +16,10 @@ use shellexpand::tilde;
+ use std::{cell::RefCell, env, os::raw::c_void, sync::OnceLock};
+ use tracing::{error, warn};
+ 
+-use crate::{app::config::APP_ID, spawn_local};
++use crate::{
++    app::{config::APP_ID, video::layer::Layer},
++    spawn_local,
++};
+ 
+ fn get_proc_address(_context: &GLContext, name: &str) -> *mut c_void {
+     epoxy::get_proc_addr(name) as _
+@@ -32,6 +35,9 @@ enum EventCallback {
+ pub struct Video {
+     mpv: RefCell<Mpv>,
+     render_context: RefCell<Option<RenderContext>>,
++    /// The video's own layer, for HDR. None: the video is drawn in the window, as SDR.
++    /// After `mpv`, which draws on it and so has to go first.
++    layer: RefCell<Option<Layer>>,
+ }
+ 
+ impl Default for Video {
+@@ -53,13 +59,22 @@ impl Default for Video {
+         let mpv_config_location = settings.string("mpv-config-location");
+         let config_path = tilde(&mpv_config_location).to_string();
+ 
++        let layer = create_layer();
++
+         let mpv = Mpv::with_initializer(|init| {
+             if let Err(e) = init.set_property("include", config_path) {
+                 warn!("Failed to load config file: {e}");
+             }
+ 
+-            init.set_property("vo", "libmpv")?;
+-            init.set_property("video-timing-offset", "0")?;
++            if let Some(layer) = &layer {
++                init.set_property("wid", layer.wid())?;
++                init.set_property("vo", "gpu-next")?;
++                init.set_property("gpu-context", "waylandvk")?;
++                init.set_property("target-colorspace-hint", "auto")?;
++            } else {
++                init.set_property("vo", "libmpv")?;
++                init.set_property("video-timing-offset", "0")?;
++            }
+             init.set_property("video-sync", "audio")?;
+             // Enable zero-copy hardware decoding by default. mpv otherwise
+             // defaults to software decoding, and the web UI only ever asks for
+@@ -79,11 +94,52 @@ impl Default for Video {
+         Self {
+             mpv: RefCell::new(mpv),
+             render_context: Default::default(),
++            layer: RefCell::new(layer),
+         }
+     }
+ }
+ 
++/// STREMGLOW_HDR=0 keeps the video in the window, as in the original Stremio.
++fn create_layer() -> Option<Layer> {
++    if env::var("STREMGLOW_HDR").is_ok_and(|value| value == "0") {
++        return None;
++    }
++
++    let display = gtk::gdk::Display::default()?;
++    Layer::new(&display)
++        .map_err(|error| warn!("No HDR, the video is drawn in the window: {error}"))
++        .ok()
++}
++
+ impl Video {
++    /// Puts the layer where this widget is, whatever the title bar and the window's shadow take.
++    fn place_layer(&self) {
++        let object = self.obj();
++        let mut layer = self.layer.borrow_mut();
++        let (Some(layer), Some(native)) = (layer.as_mut(), object.native()) else {
++            return;
++        };
++        let (Some(surface), Some(bounds)) = (native.surface(), object.compute_bounds(&native))
++        else {
++            return;
++        };
++
++        let (left, top) = native.surface_transform();
++        let edge = |offset: f64, at: f32| (offset + f64::from(at)).round() as i32;
++        let (x, y) = (edge(left, bounds.x()), edge(top, bounds.y()));
++        let width = edge(left, bounds.x() + bounds.width()) - x;
++        let height = edge(top, bounds.y() + bounds.height()) - y;
++        if width <= 0 || height <= 0 {
++            return;
++        }
++
++        layer.place(&surface, x, y, width, height);
++        // mpv takes the size of the surface it draws on as its --geometry.
++        self.set_property("geometry", format!("{width}x{height}").as_str());
++        // The place applies with the window's next frame.
++        surface.queue_render();
++    }
++
+     fn on_event<T: Fn(Event)>(&self, callback: T) {
+         while let Some(result) = self.mpv.borrow().wait_event(0.0) {
+             match result {
+@@ -215,11 +271,22 @@ impl WidgetImpl for Video {
+                 }
+             ));
+ 
++            if self.layer.borrow().is_some()
++                && let Some(root) = object.root()
++            {
++                root.add_css_class("video-layer");
++            }
++
+             let wakeup_sender = sender.clone();
+             mpv.set_wakeup_callback(move || {
+                 wakeup_sender.send(EventCallback::Events).ok();
+             });
+ 
++            // On its own layer mpv draws by itself.
++            if self.layer.borrow().is_some() {
++                return;
++            }
++
+             let mut render_params = vec![
+                 RenderParam::ApiType(RenderParamApiType::OpenGl),
+                 RenderParam::InitParams(OpenGLInitParams {
+@@ -258,10 +325,35 @@ impl WidgetImpl for Video {
+ 
+         self.parent_unrealize();
+     }
++
++    fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
++        self.parent_size_allocate(width, height, baseline);
++
++        // Once the widgets around this one have their place too.
++        glib::idle_add_local_once(clone!(
++            #[weak(rename_to = video)]
++            self,
++            move || video.place_layer()
++        ));
++    }
++
++    fn map(&self) {
++        self.parent_map();
++        self.place_layer();
++    }
+ }
+ 
+ impl GLAreaImpl for Video {
+     fn render(&self, _context: &GLContext) -> Propagation {
++        if self.layer.borrow().is_some() {
++            // See-through: the video is below the window.
++            unsafe {
++                epoxy::ClearColor(0.0, 0.0, 0.0, 0.0);
++                epoxy::Clear(epoxy::COLOR_BUFFER_BIT);
++            }
++            return Propagation::Stop;
++        }
++
+         let object = self.obj();
+ 
+         let mut fbo = 0;
+diff --git a/src/app/video/layer.rs b/src/app/video/layer.rs
+new file mode 100644
+index 0000000..c9ba29b
+--- /dev/null
++++ b/src/app/video/layer.rs
+@@ -0,0 +1,170 @@
++//! The video's own layer: a black Wayland surface under the window, where mpv puts the video.
++//!
++//!   window (GTK, see-through)      the page with its controls
++//!   └─ layer (this file, below it) black, the size of the page
++//!      └─ video (mpv, --wid)       with its own colours, so HDR stays HDR
++//!
++//! Taken from Stremio Turbo (GPL-3.0), apps/linux/src/stremio_app/backdrop.rs,
++//! https://github.com/brunokinast/stremio-turbo. Changed for StremGlow: no search for the GPU,
++//! and it refuses when the desktop has no colour management.
++
++use gdk_wayland::{
++    WaylandDisplay, WaylandSurface,
++    prelude::*,
++    wayland_client::{
++        Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop,
++        globals::{GlobalListContents, registry_queue_init},
++        protocol::{
++            wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_region::WlRegion,
++            wl_registry::WlRegistry, wl_subcompositor::WlSubcompositor,
++            wl_subsurface::WlSubsurface, wl_surface::WlSurface,
++        },
++    },
++};
++use gtk::{gdk, glib::object::Cast};
++use wayland_protocols::wp::{
++    single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
++    viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
++};
++
++struct State;
++
++pub struct Layer {
++    queue: EventQueue<State>,
++    subcompositor: WlSubcompositor,
++    surface: WlSurface,
++    viewport: WpViewport,
++    /// The link to the window's surface, and that surface.
++    link: Option<(WlSubsurface, WlSurface)>,
++}
++
++impl Layer {
++    pub fn new(display: &gdk::Display) -> Result<Self, String> {
++        let display = display
++            .downcast_ref::<WaylandDisplay>()
++            .ok_or("this is not a Wayland session")?;
++        let connection = display
++            .wl_display()
++            .and_then(|display| display.backend().upgrade())
++            .map(Connection::from_backend)
++            .ok_or("cannot reach the Wayland compositor")?;
++        let (globals, queue) =
++            registry_queue_init::<State>(&connection).map_err(|error| error.to_string())?;
++
++        let colours = globals.contents().with_list(|list| {
++            list.iter()
++                .any(|global| global.interface == "wp_color_manager_v1")
++        });
++        if !colours {
++            return Err("the desktop has no colour management".to_string());
++        }
++
++        let handle = queue.handle();
++        let missing = |error| format!("the desktop lacks a feature: {error}");
++        let compositor: WlCompositor = globals.bind(&handle, 4..=4, ()).map_err(missing)?;
++        let subcompositor: WlSubcompositor = globals.bind(&handle, 1..=1, ()).map_err(missing)?;
++        let viewporter: WpViewporter = globals.bind(&handle, 1..=1, ()).map_err(missing)?;
++        let pixels: WpSinglePixelBufferManagerV1 =
++            globals.bind(&handle, 1..=1, ()).map_err(missing)?;
++
++        let surface = compositor.create_surface(&handle, ());
++        // The mouse is for the page: GTK doesn't know this surface.
++        let nothing = compositor.create_region(&handle, ());
++        surface.set_input_region(Some(&nothing));
++        nothing.destroy();
++        let viewport = viewporter.get_viewport(&surface, &handle, ());
++        viewport.set_destination(1, 1);
++        let black = pixels.create_u32_rgba_buffer(0, 0, 0, u32::MAX, &handle, ());
++        surface.attach(Some(&black), 0, 0);
++        surface.commit();
++
++        Ok(Self {
++            queue,
++            subcompositor,
++            surface,
++            viewport,
++            link: None,
++        })
++    }
++
++    /// The `wl_surface *` mpv draws on (--wid). It must not outlive this layer.
++    pub fn wid(&self) -> i64 {
++        self.surface.id().as_ptr() as i64
++    }
++
++    /// Puts it under `window` at these coordinates of the window's surface. The place applies with
++    /// the window's next frame, the size at once.
++    pub fn place(&mut self, window: &gdk::Surface, x: i32, y: i32, width: i32, height: i32) {
++        let Some(parent) = window
++            .downcast_ref::<WaylandSurface>()
++            .and_then(|window| window.wl_surface())
++        else {
++            return;
++        };
++        // A window hidden and shown again may have a new surface.
++        if self
++            .link
++            .as_ref()
++            .is_some_and(|(_, linked)| *linked != parent)
++        {
++            self.unlink();
++        }
++        let (link, _) = self.link.get_or_insert_with(|| {
++            let link = self.subcompositor.get_subsurface(
++                &self.surface,
++                &parent,
++                &self.queue.handle(),
++                (),
++            );
++            link.place_below(&parent);
++            // mpv shows its frames when they are due, not when the page draws.
++            link.set_desync();
++            (link, parent)
++        });
++        link.set_position(x, y);
++        self.viewport.set_destination(width.max(1), height.max(1));
++        self.surface.commit();
++        // Nothing to answer, only to empty: which outputs the surface is on.
++        if let Err(error) = self.queue.dispatch_pending(&mut State) {
++            tracing::error!("Video layer: {error}");
++        }
++    }
++
++    fn unlink(&mut self) {
++        if let Some((link, _)) = self.link.take() {
++            link.destroy();
++        }
++    }
++}
++
++impl Drop for Layer {
++    fn drop(&mut self) {
++        self.unlink();
++        self.viewport.destroy();
++        self.surface.destroy();
++        if let Err(error) = self.queue.flush() {
++            tracing::warn!("Failed to close the video layer: {error}");
++        }
++    }
++}
++
++impl Dispatch<WlRegistry, GlobalListContents> for State {
++    fn event(
++        _: &mut Self,
++        _: &WlRegistry,
++        _: <WlRegistry as Proxy>::Event,
++        _: &GlobalListContents,
++        _: &Connection,
++        _: &QueueHandle<Self>,
++    ) {
++    }
++}
++delegate_noop!(State: WlCompositor);
++delegate_noop!(State: WlSubcompositor);
++delegate_noop!(State: WlSubsurface);
++delegate_noop!(State: WlRegion);
++delegate_noop!(State: WpViewporter);
++delegate_noop!(State: WpViewport);
++delegate_noop!(State: WpSinglePixelBufferManagerV1);
++delegate_noop!(State: ignore WlSurface);
++delegate_noop!(State: ignore WlBuffer);
+diff --git a/src/app/video/mod.rs b/src/app/video/mod.rs
+index dce558a..ca5004d 100644
+--- a/src/app/video/mod.rs
++++ b/src/app/video/mod.rs
+@@ -1,5 +1,6 @@
+ mod config;
+ mod imp;
++mod layer;
+ 
+ use adw::subclass::prelude::ObjectSubclassIsExt;
+ use gtk::glib::{self, Variant, closure_local, object::ObjectExt};

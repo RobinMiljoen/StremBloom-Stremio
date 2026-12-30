@@ -4,12 +4,8 @@
 | Project | Licence | What for |
 |---|---|---|
 | [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), by Stremio (Smart Code OOD) | GPL-3.0-only | The app we change. Downloaded by our script, not kept here |
-
-## Planned to use
-| Project | Licence | What for |
-|---|---|---|
-| [Stremio Turbo](https://github.com/brunokinast/stremio-turbo) | GPL-3.0 | The video layer under the page |
-| [mpv](https://github.com/mpv-player/mpv) | GPL-2.0-or-later, parts LGPL-2.1-or-later | The video player inside Stremio |
+| [Stremio Turbo](https://github.com/brunokinast/stremio-turbo) | GPL-3.0, its mpv folder as mpv | The video layer (`src/app/video/layer.rs`) and the change to mpv (`flatpak/mpv-wayland-wid.patch`), both in `patches/0001` |
+| [mpv](https://github.com/mpv-player/mpv) | GPL-2.0-or-later, parts LGPL-2.1-or-later | The video player inside Stremio, changed by that patch |
 
 ## Learned from, no code copied
 | Project | Licence | What we learned |

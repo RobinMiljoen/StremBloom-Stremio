@@ -1,7 +1,7 @@
 # Plan
 
-1. **Build the normal Stremio ourselves**, with no changes, next to the installed one. This shows that building works.
-2. **Real HDR.** Give the video its own layer under the page and mark it as HDR. Test the buttons, subtitles, resizing and full screen on KDE.
+1. **Done 2026-12-30. Build the normal Stremio ourselves**, with no changes, next to the installed one. This shows that building works.
+2. **Built 2026-12-30, still to be judged on a real HDR screen. Real HDR.** Give the video its own layer under the page and mark it as HDR. Test the buttons, subtitles, resizing and full screen on KDE.
 3. **The glow for normal video.** Put `shaders/anime-glow.glsl` in the player, with a switch and a strength. Try it on real anime.
 4. **Updates.** Check for a new Stremio version and say if our changes still fit.
 5. **Syncplay.** Try the glow with mpv as the player, so watching together looks the same.
@@ -10,7 +10,10 @@
 ## Measured so far (2026-12-30)
 The glow, on an AMD RX 7700 XT with `scripts/test-glow.py`: tones up to half of normal white do not change, white goes from 203 to about 400 nits, colours stay the same.
 
+HDR in Stremio, on an invisible KDE screen (KWin 6.8.4, same card): the original draws HDR video in its window as normal video. With patch 0001 the video has its own layer and mpv describes it to KDE as BT.2020 with PQ, when told to (that screen itself has no HDR). Buttons over the video, full screen and back, a second video, closing, and the normal player with `STREMGLOW_HDR=0` all work. Hardware decoding stays on.
+
 ## Not known yet
+- How real HDR looks, and if mpv picks HDR by itself on a screen that has it on.
+- Subtitles, long videos, hiding to the tray and other graphics cards with the new layer.
 - How the glow looks on real anime. White scenes and flashes may be too bright.
 - What it does to white subtitles.
-- If the video layer works well on KDE with AMD.

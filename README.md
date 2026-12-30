@@ -6,7 +6,7 @@ That means real HDR where the video has it, and a glow for video that was never 
 
 StremGlow is a small set of changes on top of the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell). It is meant to stay the Stremio you know, with your own add-ons.
 
-**Status: just started. There is no app to install yet.** See [the plan](docs/PLAN.md).
+**Status: early test version.** The HDR part builds, and Stremio sends the video to KDE as HDR. It has not been judged on a real HDR screen yet. There is no ready app to download, you build it yourself. See [the plan](docs/PLAN.md).
 
 **Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
 
@@ -22,9 +22,20 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 |---|---|
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
-| `patches/` | Our changes to Stremio (none yet) |
+| `scripts/build.sh` | Builds it and installs it next to the normal Stremio, as `com.stremio.Stremio.Devel` |
+| `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR |
 | `shaders/anime-glow.glsl` | The glow for normal video, first version |
+| `mpv/glow.conf` | The glow for mpv itself, also for Syncplay |
+| `tests/hdr-layer.sh` | Plays test clips in our Stremio on an invisible KDE screen |
 | `scripts/test-glow.py` | Measures the glow, without opening a window |
+
+## Build it
+```bash
+scripts/get-stremio.sh
+scripts/build.sh
+flatpak run --user com.stremio.Stremio.Devel
+```
+The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
 
 ## When Stremio gets an update
 1. Put the new version and its commit in `stremio-version.txt`.

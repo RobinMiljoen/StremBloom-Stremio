@@ -5,6 +5,7 @@ build/
 # Logs: can hold IP addresses, links and what was watched
 *.log
 *.out
+logs/
 hdr-check.txt
 
 # Stremio's own data: login, add-ons, settings, cache
@@ -12,12 +13,22 @@ hdr-check.txt
 server-settings.json
 localstorage*
 *.sqlite*
+*.db
+library.json
+kinomate.ini*
+syncplay.ini*
 keyfile
 
 # Keys and passwords
 .env*
 *.key
 *.pem
+id_rsa*
+id_ed25519*
+token*.txt
+secrets.*
+credentials*
+cookies*
 
 # Pictures, video and torrents
 *.png
@@ -27,10 +38,13 @@ keyfile
 *.mkv
 *.mp4
 *.torrent
+*.zip
+*.bundle
 
 # Own notes and editor files
 CLAUDE.md
 CLAUDE.local.md
+notes.txt
 .claude/
 .vscode/
 .idea/

@@ -33,7 +33,7 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
    ```
 3. Close your normal Stremio, also in the tray, and start this one:
    ```bash
-   flatpak run --user com.stremio.Stremio.Devel
+   flatpak run --user io.github.robinmiljoen.StremGlow
    ```
 4. Log in. Your add-ons come with your account.
 5. For the glow: open the menu at the top right, then **Preferences**, and switch on **Glow for normal video**.
@@ -52,13 +52,13 @@ In Preferences, under "Picture (StremGlow)". They change while you watch, except
 
 ## Remove it
 ```bash
-flatpak uninstall --user --delete-data com.stremio.Stremio.Devel
+flatpak uninstall --user --delete-data io.github.robinmiljoen.StremGlow
 ```
 Then delete the `StremGlow` folder. The build tools go with `flatpak uninstall --user` and the names from step 1. Your normal Stremio is not touched.
 
 ## If something is wrong
 - **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
-- **No picture:** start it with `flatpak run --user --env=STREMGLOW_HDR=0 com.stremio.Stremio.Devel`. That uses Stremio's normal player.
+- **No picture:** start it with `flatpak run --user --env=STREMGLOW_HDR=0 io.github.robinmiljoen.StremGlow`. That uses Stremio's normal player.
 - **You want to share a log:** read it first. A log made with `RUST_LOG` can hold links you watched and IP addresses. Without it, almost nothing is logged.
 - **Videos do not load:** close your other Stremio, they share the part that loads videos.
 
@@ -74,7 +74,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 |---|---|
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
-| `scripts/build.sh` | Builds it and installs it as `com.stremio.Stremio.Devel` |
+| `scripts/build.sh` | Builds it and installs it as `io.github.robinmiljoen.StremGlow` |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
 | `patches/` | Our changes to Stremio and its mpv |
 | `shaders/anime-glow.glsl` | The glow |

@@ -22,6 +22,19 @@ index 8e80d22..62d8783 100644
  webkit = { package = "webkit6", version = "0.6.1", features = ["v2_52"] }
  ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
  ksni = "0.3.6"
+diff --git a/build.rs b/build.rs
+index 4dad1a8..04ed8e7 100644
+--- a/build.rs
++++ b/build.rs
+@@ -58,7 +58,7 @@ fn setup_schemas() -> Result<()> {
+     let source_file = Path::new(DATA_DIR).join(source_filename);
+ 
+     let output_app_id = match cfg!(debug_assertions) {
+-        true => &format!("{APP_ID}.Devel"),
++        true => "io.github.robinmiljoen.StremGlow",
+         false => APP_ID,
+     };
+ 
 diff --git a/data/com.stremio.Stremio.gschema.xml b/data/com.stremio.Stremio.gschema.xml
 index 319a37a..11b637f 100644
 --- a/data/com.stremio.Stremio.gschema.xml
@@ -59,11 +72,72 @@ index 319a37a..11b637f 100644
 +        </key>
      </schema>
  </schemalist>
+diff --git a/data/stremglow.metainfo.xml b/data/stremglow.metainfo.xml
+new file mode 100644
+index 0000000..1d38f66
+--- /dev/null
++++ b/data/stremglow.metainfo.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<component type="desktop-application">
++    <id>io.github.robinmiljoen.StremGlow</id>
++    <name>StremGlow</name>
++    <summary>Stremio with HDR and a glow for normal video</summary>
++    <metadata_license>CC0-1.0</metadata_license>
++    <project_license>GPL-3.0-only</project_license>
++    <description>
++        <p>StremGlow is Stremio for Linux with real HDR, and a glow that makes normal video look good on an HDR screen.</p>
++        <p>It is not made by Stremio and not connected to them.</p>
++    </description>
++    <developer id="io.github.robinmiljoen">
++        <name>RobinMiljoen</name>
++    </developer>
++    <url type="homepage">https://github.com/RobinMiljoen/StremGlow</url>
++    <url type="bugtracker">https://github.com/RobinMiljoen/StremGlow/issues</url>
++    <launchable type="desktop-id">io.github.robinmiljoen.StremGlow.desktop</launchable>
++    <content_rating type="oars-1.1"/>
++</component>
+diff --git a/data/stremio.sh b/data/stremio.sh
+index 381a0e2..3c22ed5 100644
+--- a/data/stremio.sh
++++ b/data/stremio.sh
+@@ -8,4 +8,23 @@ if [ -f /app/etc/fonts/stremio.conf ]; then
+     export FONTCONFIG_FILE=/app/etc/fonts/stremio.conf
+ fi
+ 
++# Stremio's streaming server is not ours to hand out. Get it from Stremio itself at the first start,
++# and only use the exact file StremGlow was tested with.
++read -r url sum < /app/share/stremio/stremio-server.txt
++dir=$XDG_DATA_HOME/stremio-server
++export SERVER_PATH=$dir/$sum.js
++is_right() { [ -f "$1" ] && echo "$sum  $1" | sha256sum --check --status; }
++if ! is_right "$SERVER_PATH"; then
++    mkdir -p "$dir"
++    part=$(mktemp "$dir/part.XXXXXX")
++    if curl -fsSL --connect-timeout 15 --max-time 120 "$url" -o "$part" && is_right "$part"; then
++        mv -f "$part" "$SERVER_PATH"
++    else
++        rm -f "$part"
++        message="The part that loads videos could not be downloaded from Stremio. Check the internet connection and start StremGlow again."
++        echo "$message" >&2
++        notify-send --app-name=StremGlow StremGlow "$message"
++    fi
++fi
++
+ exec /app/libexec/stremio/stremio "$@"
+\ No newline at end of file
 diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
-index 4b27287..15b2880 100644
+index 4b27287..b75da0d 100644
 --- a/flatpak/com.stremio.Stremio.Devel.json
 +++ b/flatpak/com.stremio.Stremio.Devel.json
-@@ -31,22 +31,17 @@
+@@ -1,5 +1,5 @@
+ {
+-    "app-id": "com.stremio.Stremio.Devel",
++    "app-id": "io.github.robinmiljoen.StremGlow",
+     "runtime": "org.gnome.Platform",
+     "runtime-version": "50",
+     "sdk": "org.gnome.Sdk",
+@@ -31,22 +31,16 @@
          "--device=all",
          "--persist=.stremio-server",
          "--filesystem=xdg-download",
@@ -79,9 +153,10 @@ index 4b27287..15b2880 100644
 -        "--talk-name=org.freedesktop.Flatpak",
 +        "--filesystem=xdg-run/stremio:create",
          "--talk-name=org.kde.StatusNotifierWatcher",
-         "--own-name=com.stremio.Stremio.Devel",
+-        "--own-name=com.stremio.Stremio.Devel",
++        "--own-name=io.github.robinmiljoen.StremGlow",
          "--own-name=org.mpris.MediaPlayer2.Stremio",
-         "--env=SERVER_PATH=/app/libexec/stremio/server.js",
+-        "--env=SERVER_PATH=/app/libexec/stremio/server.js",
          "--env=ANV_DEBUG=video-decode,video-encode",
 -        "--env=LD_LIBRARY_PATH=/app/lib:/app/lib64",
 -        "--env=RUST_LOG=debug"
@@ -89,15 +164,43 @@ index 4b27287..15b2880 100644
      ],
      "build-options": {
          "append-path": "/usr/lib/sdk/rust-stable/bin",
-@@ -69,6 +64,7 @@
+@@ -68,17 +62,17 @@
+             ],
              "post-install": [
                  "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
-                 "install -Dm644 server.js -t /app/libexec/stremio",
+-                "install -Dm644 server.js -t /app/libexec/stremio",
++                "install -Dm644 data/stremio-server.txt -t /app/share/stremio/",
 +                "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
                  "install -Dm755 data/stremio.sh /app/bin/stremio",
                  "mkdir -p /app/etc/fonts",
                  "sh data/fonts-conf.sh > /app/etc/fonts/stremio.conf",
-@@ -126,8 +122,12 @@
+-                "install -Dm644 data/icons/com.stremio.Stremio.Devel.svg -t /app/share/icons/hicolor/scalable/apps/",
+-                "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/com.stremio.Stremio.Devel.desktop",
+-                "sed -i -e 's/com.stremio.Stremio/com.stremio.Stremio.Devel/g' /app/share/applications/com.stremio.Stremio.Devel.desktop",
+-                "install -Dm644 data/com.stremio.Stremio.metainfo.xml /app/share/metainfo/com.stremio.Stremio.Devel.metainfo.xml",
+-                "sed -i -e 's/com.stremio.Stremio/com.stremio.Stremio.Devel/g' /app/share/metainfo/com.stremio.Stremio.Devel.metainfo.xml",
+-                "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/com.stremio.Stremio.Devel.service",
+-                "sed -i -e 's/com.stremio.Stremio/com.stremio.Stremio.Devel/g' /app/share/dbus-1/services/com.stremio.Stremio.Devel.service",
++                "install -Dm644 data/icons/com.stremio.Stremio.Devel.svg /app/share/icons/hicolor/scalable/apps/io.github.robinmiljoen.StremGlow.svg",
++                "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
++                "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremGlow/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
++                "install -Dm644 data/stremglow.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
++                "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
++                "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
+                 "install -Dm644 target/schemas/gschemas.compiled -t /app/share/glib-2.0/schemas/",
+                 "install -Dm644 target/locale/es/LC_MESSAGES/stremio.mo -t /app/share/locale/es/LC_MESSAGES/",
+                 "install -Dm644 target/locale/fr/LC_MESSAGES/stremio.mo -t /app/share/locale/fr/LC_MESSAGES/",
+@@ -92,8 +86,7 @@
+                     "type": "dir",
+                     "path": "../"
+                 },
+-                "cargo-sources.json",
+-                "server-source.json"
++                "cargo-sources.json"
+             ],
+             "modules": [
+                 {
+@@ -126,8 +119,12 @@
                      "sources": [
                          {
                              "type": "archive",
@@ -112,7 +215,7 @@ index 4b27287..15b2880 100644
                          }
                      ],
                      "modules": [
-@@ -157,7 +157,7 @@
+@@ -157,7 +154,7 @@
                                  {
                                      "type": "git",
                                      "url": "https://github.com/haasn/libplacebo.git",
@@ -727,6 +830,17 @@ index 0000000..090f42e
 +     .. note::
 + 
 +         On win32, if desktop wallpaper transition occurs (e.g. setting desktop
+diff --git a/src/app/config.rs b/src/app/config.rs
+index e77310e..3fb355b 100644
+--- a/src/app/config.rs
++++ b/src/app/config.rs
+@@ -1,5 +1,5 @@
+ pub const APP_ID: &str = match cfg!(debug_assertions) {
+-    true => "com.stremio.Stremio.Devel",
++    true => "io.github.robinmiljoen.StremGlow",
+     false => "com.stremio.Stremio",
+ };
+ pub const APP_NAME: &str = "Stremio";
 diff --git a/src/app/dialogs/preferences/imp.rs b/src/app/dialogs/preferences/imp.rs
 index f5df64a..1d62b3f 100644
 --- a/src/app/dialogs/preferences/imp.rs

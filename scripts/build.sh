@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Builds a Stremio folder and installs it for this user as "com.stremio.Stremio.Devel",
+# Builds a Stremio folder and installs it for this user as "io.github.robinmiljoen.StremGlow",
 # next to the normal Stremio, which is not touched.
 # Use: scripts/build.sh [folder]      (standard: the folder get-stremio.sh made)
 # Needs, from Flathub: org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50
 #   org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
-# Undo: flatpak uninstall --user com.stremio.Stremio.Devel
+# Undo: flatpak uninstall --user io.github.robinmiljoen.StremGlow
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -23,13 +23,7 @@ cp "$root/shaders/anime-glow.glsl" data/
 
 version=$(sed -n '/package.metadata.server/,$p' Cargo.toml | grep -m1 '^version' | cut -d'"' -f2)
 url=https://dl.strem.io/server/$version/desktop/server.js
-curl -fsSL "$url" -o "$root/build/server.js"
-sum=$(sha256sum "$root/build/server.js" | cut -d' ' -f1)
-if [ "$sum" != "$server_sum" ]; then
-    echo "server.js $version is not the file we tested (sha256 $sum). Stopped." >&2
-    exit 1
-fi
-printf '{ "type": "file", "url": "%s", "sha256": "%s" }\n' "$url" "$sum" > flatpak/server-source.json
+printf '%s %s\n' "$url" "$server_sum" > data/stremio-server.txt
 
 flatpak run org.flatpak.Builder --user --install --force-clean --ccache --disable-rofiles-fuse \
-    --state-dir="$root/build/flatpak-state" "$root/build/flatpak-app" "$manifest"
+    --state-dir="$root/build/flatpak-state" --repo="$root/build/repo" "$root/build/flatpak-app" "$manifest"

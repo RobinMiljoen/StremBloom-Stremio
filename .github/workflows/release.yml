@@ -1,0 +1,102 @@
+# A new number in VERSION becomes a release with a ready download, but only if the download works on a clean PC.
+# The branch release-test does everything except the release.
+name: Release
+on:
+  push:
+    branches: [main, release-test]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must look like 1.2.3"; exit 1; }
+          grep -qxF "## $version" CHANGELOG.md || { echo "CHANGELOG.md has no part for $version"; exit 1; }
+          found=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$found"; then new=no; else new=yes; fi
+          printf 'version=%s\nnew=%s\n' "$version" "$new" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.new == 'yes' || github.ref_name == 'release-test'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq flatpak
+          # Ubuntu does not let flatpak's builder make its own sandbox otherwise
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive flathub org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50 \
+            org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
+      - name: Build
+        run: |
+          scripts/get-stremio.sh
+          dbus-run-session scripts/build.sh
+          scripts/bundle.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: download
+          path: build/StremGlow-*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download
+      - name: Install it like the README says
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq flatpak weston
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive ./StremGlow-*.flatpak
+          flatpak list --user --columns=application,branch
+      - name: Start it on an invisible screen
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session bash -c '
+            weston --backend=headless --socket=wl-test --idle-time=0 > weston.log 2>&1 &
+            for _ in {1..20}; do [ -S "$XDG_RUNTIME_DIR/wl-test" ] && break; sleep 0.5; done
+            WAYLAND_DISPLAY=wl-test timeout 180 tests/smoke.sh || { cat weston.log; exit 1; }'
+
+  release:
+    needs: [check, try]
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          printf '\n**Linux:** download the `.flatpak` file below. How to install it: [README](https://github.com/%s#install).\n' "$GITHUB_REPOSITORY" >> notes.md
+          gh release create "v$VERSION" StremGlow-*.flatpak --target "$GITHUB_SHA" --title "StremGlow $VERSION" --notes-file notes.md

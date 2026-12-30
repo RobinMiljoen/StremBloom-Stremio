@@ -12,7 +12,7 @@ if [ -e "$dir" ]; then
     exit 1
 fi
 
-git clone --quiet --depth 1 --branch "$tag" https://github.com/Stremio/stremio-linux-shell "$dir"
+git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://github.com/Stremio/stremio-linux-shell "$dir"
 found=$(git -C "$dir" rev-parse HEAD)
 if [ "$found" != "$commit" ]; then
     echo "Stremio $tag is commit $found, expected $commit. Stopped." >&2
@@ -23,7 +23,7 @@ git -C "$dir" submodule --quiet update --init --recursive --depth 1
 shopt -s nullglob
 count=0
 for patch in "$root"/patches/*.patch; do
-    git -C "$dir" apply --index "$patch" || { echo "Does not fit Stremio $tag: $patch" >&2; exit 1; }
+    git -C "$dir" apply --index --whitespace=nowarn "$patch" || { echo "Does not fit Stremio $tag: $patch" >&2; exit 1; }
     count=$((count + 1))
 done
 echo "Stremio $tag is in $dir, with $count of our patches."

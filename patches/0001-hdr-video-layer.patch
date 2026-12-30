@@ -23,7 +23,7 @@ index 8e80d22..62d8783 100644
  ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
  ksni = "0.3.6"
 diff --git a/data/com.stremio.Stremio.gschema.xml b/data/com.stremio.Stremio.gschema.xml
-index 319a37a..7ec02a8 100644
+index 319a37a..11b637f 100644
 --- a/data/com.stremio.Stremio.gschema.xml
 +++ b/data/com.stremio.Stremio.gschema.xml
 @@ -33,5 +33,32 @@
@@ -45,12 +45,12 @@ index 319a37a..7ec02a8 100644
 +        </key>
 +        <key name="static-cleaning" type="i">
 +            <range min="0" max="100"/>
-+            <default>50</default>
++            <default>30</default>
 +            <summary>How strongly static is taken out of the picture while the glow is on</summary>
 +        </key>
 +        <key name="sky-smoothing" type="i">
 +            <range min="0" max="100"/>
-+            <default>50</default>
++            <default>0</default>
 +            <summary>How strongly plain areas like skies are smoothed, also without the glow</summary>
 +        </key>
 +        <key name="glow-compare" type="b">
@@ -781,7 +781,7 @@ index f5df64a..1d62b3f 100644
  }
  
 diff --git a/src/app/dialogs/preferences/preferences.xml b/src/app/dialogs/preferences/preferences.xml
-index 59cf85d..a9daf66 100644
+index 59cf85d..23a18fb 100644
 --- a/src/app/dialogs/preferences/preferences.xml
 +++ b/src/app/dialogs/preferences/preferences.xml
 @@ -38,6 +38,109 @@
@@ -867,7 +867,7 @@ index 59cf85d..a9daf66 100644
 +                        <child>
 +                            <object class="AdwActionRow" id="sky_smoothing">
 +                                <property name="title" translatable="yes">Smooth skies</property>
-+                                <property name="subtitle" translatable="yes">Against noise and stripes in plain areas. Also works without the glow, 0 is off</property>
++                                <property name="subtitle" translatable="yes">For stripes in plain areas. Takes soft details away, also works without the glow, 0 is off</property>
 +
 +                                <child>
 +                                    <object class="GtkScale">

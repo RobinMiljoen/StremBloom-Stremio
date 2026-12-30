@@ -1,5 +1,6 @@
 #!/bin/bash
-# Test Stremio on an invisible screen with its own settings, and change the options while a video is open.
+# Test Stremio on an invisible screen with its own settings, and change the options while a video is open,
+# from the menu (compare on and off, glow on and off) and from the settings.
 # Good: after each "==" line mpv gets the new settings, and the pictures show the Preferences window.
 R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 # This test empties its own folder, so no spaces or odd characters in its path.
@@ -13,12 +14,14 @@ export PORT=$((19000 + RANDOM % 900))
 python3 -m http.server $PORT --bind 127.0.0.1 --directory $O > $O/http.log 2>&1 & H=$!
 cat > $O/in.sh <<'I'
 A=io.github.robinmiljoen.StremGlow
-timeout -k 2 27 flatpak run --user --env=RUST_LOG=debug --env=HOME=$O/home --command=sh --filesystem=$O $A -c "export XDG_CONFIG_HOME=$O/home/.config GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:$PORT/page.html?clip=sdr'" >> $O/app.log 2>&1 & 
+timeout -k 2 31 flatpak run --user --env=RUST_LOG=debug --env=HOME=$O/home --command=sh --filesystem=$O $A -c "export XDG_CONFIG_HOME=$O/home/.config GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:$PORT/page.html?clip=sdr'" >> $O/app.log 2>&1 & 
 sleep 6; echo "== start" >> $O/app.log
 K=$O/home/.config/glib-2.0/settings/keyfile
 put(){ mkdir -p $(dirname $K); echo "== $*" >> $O/app.log; printf "[com/stremio/stremio]\n$(printf '%s\\n' "$@")" > $K.new; mv $K.new $K; sleep 2; }
 gdbus call --session --dest $A --object-path /io/github/robinmiljoen/StremGlow --method org.gtk.Actions.Activate show-preferences '[]' '{}' >> $O/app.log 2>&1
 sleep 2; spectacle -b -n -f -o $O/off.png
+act(){ echo "== menu: $1" >> $O/app.log; gdbus call --session --dest $A --object-path /io/github/robinmiljoen/StremGlow --method org.gtk.Actions.Activate $1 '[]' '{}' > /dev/null 2>> $O/app.log; sleep 1; }
+act glow-compare; act glow-compare; act glow; act glow
 put glow=true
 put glow=true glow-peak=500 glow-compare=true
 spectacle -b -n -f -o $O/on.png

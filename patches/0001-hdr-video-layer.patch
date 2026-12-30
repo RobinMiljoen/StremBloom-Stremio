@@ -842,7 +842,7 @@ index e77310e..3fb355b 100644
  };
  pub const APP_NAME: &str = "Stremio";
 diff --git a/src/app/dialogs/preferences/imp.rs b/src/app/dialogs/preferences/imp.rs
-index f5df64a..1d62b3f 100644
+index f5df64a..c7cad0c 100644
 --- a/src/app/dialogs/preferences/imp.rs
 +++ b/src/app/dialogs/preferences/imp.rs
 @@ -1,9 +1,12 @@
@@ -883,13 +883,13 @@ index f5df64a..1d62b3f 100644
 +}
 +
 +impl PreferencesDialog {
-+    fn bind_to_glow(&self, settings: &Settings, row: &impl IsA<glib::Object>) {
-+        settings.bind("glow", row, "sensitive").get_only().build();
++    fn bind_to_hdr(&self, settings: &Settings, row: &impl IsA<glib::Object>) {
++        settings.bind("hdr", row, "sensitive").get_only().build();
 +    }
  }
  
  #[gtk::template_callbacks]
-@@ -121,6 +146,30 @@ impl ObjectImpl for PreferencesDialog {
+@@ -121,6 +146,27 @@ impl ObjectImpl for PreferencesDialog {
  
          let mpv_config_location = settings.string("mpv-config-location");
          self.mpv_config_location.set_text(&mpv_config_location);
@@ -909,19 +909,16 @@ index f5df64a..1d62b3f 100644
 +            .bind("glow-compare", &*self.glow_compare, "active")
 +            .build();
 +
-+        // The glow needs the HDR player, and its options need the glow.
-+        settings
-+            .bind("hdr", &*self.glow, "sensitive")
-+            .get_only()
-+            .build();
-+        self.bind_to_glow(&settings, &*self.glow_peak);
-+        self.bind_to_glow(&settings, &*self.static_cleaning);
-+        self.bind_to_glow(&settings, &*self.glow_compare);
++        // The glow needs the HDR player.
++        self.bind_to_hdr(&settings, &*self.glow);
++        self.bind_to_hdr(&settings, &*self.glow_peak);
++        self.bind_to_hdr(&settings, &*self.static_cleaning);
++        self.bind_to_hdr(&settings, &*self.glow_compare);
      }
  }
  
 diff --git a/src/app/dialogs/preferences/preferences.xml b/src/app/dialogs/preferences/preferences.xml
-index 59cf85d..23a18fb 100644
+index 59cf85d..8d66b9d 100644
 --- a/src/app/dialogs/preferences/preferences.xml
 +++ b/src/app/dialogs/preferences/preferences.xml
 @@ -38,6 +38,109 @@
@@ -943,7 +940,7 @@ index 59cf85d..23a18fb 100644
 +                        <child>
 +                            <object class="AdwSwitchRow" id="glow">
 +                                <property name="title" translatable="yes">Glow for normal video</property>
-+                                <property name="subtitle" translatable="yes">Makes bright parts brighter, good for anime. Real HDR video is left alone</property>
++                                <property name="subtitle" translatable="yes">Makes bright parts brighter, good for anime. Real HDR video is left alone. Also Ctrl+G</property>
 +                            </object>
 +                        </child>
 +
@@ -1000,7 +997,7 @@ index 59cf85d..23a18fb 100644
 +                        <child>
 +                            <object class="AdwSwitchRow" id="glow_compare">
 +                                <property name="title" translatable="yes">Compare</property>
-+                                <property name="subtitle" translatable="yes">The left half of the video stays without glow</property>
++                                <property name="subtitle" translatable="yes">Left without the glow, right with it. Also Ctrl+Shift+G while watching. Off again after closing</property>
 +                            </object>
 +                        </child>
 +
@@ -1034,6 +1031,42 @@ index 59cf85d..23a18fb 100644
                  <child>
                      <object class="AdwPreferencesGroup">
                          <property name="title" translatable="yes">MPV</property>
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 75ab4f8..5ffa2f6 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -13,7 +13,7 @@ mod window;
+ use gtk::{
+     CssProvider,
+     gdk::Display,
+-    gio::{self, ActionEntry, ApplicationFlags, prelude::*},
++    gio::{self, ActionEntry, ApplicationFlags, Settings, prelude::*},
+     glib::{self, ExitCode, Object},
+     prelude::*,
+ };
+@@ -78,11 +78,22 @@ impl Application {
+             .build();
+ 
+         self.add_action_entries([quit_action, show_preferences_action, show_about_action]);
++
++        // Comparing is for a moment, never left on from last time.
++        let settings = Settings::new(APP_ID);
++        settings.set_boolean("glow-compare", false).ok();
++        // Without the HDR player there is no glow: the menu shows these two grey then.
++        if settings.boolean("hdr") {
++            self.add_action(&settings.create_action("glow"));
++            self.add_action(&settings.create_action("glow-compare"));
++        }
+     }
+ 
+     fn setup_accels(&self) {
+         self.set_accels_for_action("app.quit", &["<Control>q"]);
+         self.set_accels_for_action("app.show-preferences", &["<Control>comma"]);
++        self.set_accels_for_action("app.glow", &["<Control>g"]);
++        self.set_accels_for_action("app.glow-compare", &["<Control><Shift>g"]);
+     }
+ 
+     fn setup_css(&self) {
 diff --git a/src/app/style.css b/src/app/style.css
 index cbf5ed6..95cb51b 100644
 --- a/src/app/style.css
@@ -1057,7 +1090,7 @@ index cbf5ed6..95cb51b 100644
      padding: 0;
      box-shadow: none;
 diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
-index 93364c6..a4b9188 100644
+index 93364c6..217cb6b 100644
 --- a/src/app/video/imp.rs
 +++ b/src/app/video/imp.rs
 @@ -13,10 +13,18 @@ use libmpv2::{
@@ -1133,7 +1166,7 @@ index 93364c6..a4b9188 100644
              init.set_property("video-sync", "audio")?;
              // Enable zero-copy hardware decoding by default. mpv otherwise
              // defaults to software decoding, and the web UI only ever asks for
-@@ -79,11 +111,123 @@ impl Default for Video {
+@@ -79,11 +111,125 @@ impl Default for Video {
          Self {
              mpv: RefCell::new(mpv),
              render_context: Default::default(),
@@ -1196,15 +1229,17 @@ index 93364c6..a4b9188 100644
 +        let from_env = env::var("STREMGLOW_GLOW")
 +            .ok()
 +            .and_then(|peak| peak.parse().ok());
-+        if from_env.is_none() && !self.settings.boolean("glow") {
++        let compare = self.settings.boolean("glow-compare")
++            || env::var("STREMGLOW_SPLIT").is_ok_and(|value| value == "1");
++        // Comparing also works while the glow is off.
++        if from_env.is_none() && !compare && !self.settings.boolean("glow") {
 +            return None;
 +        }
 +
 +        Some(Glow {
 +            peak: from_env.unwrap_or_else(|| self.settings.int("glow-peak")),
 +            cleaning: self.settings.int("static-cleaning"),
-+            compare: self.settings.boolean("glow-compare")
-+                || env::var("STREMGLOW_SPLIT").is_ok_and(|value| value == "1"),
++            compare,
 +        })
 +    }
 +
@@ -1257,7 +1292,7 @@ index 93364c6..a4b9188 100644
      fn on_event<T: Fn(Event)>(&self, callback: T) {
          while let Some(result) = self.mpv.borrow().wait_event(0.0) {
              match result {
-@@ -132,6 +276,23 @@ impl ObjectSubclass for Video {
+@@ -132,6 +278,23 @@ impl ObjectSubclass for Video {
  
  #[glib::derived_properties]
  impl ObjectImpl for Video {
@@ -1281,7 +1316,7 @@ index 93364c6..a4b9188 100644
      fn signals() -> &'static [Signal] {
          static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
          SIGNALS.get_or_init(|| {
-@@ -176,6 +337,7 @@ impl WidgetImpl for Video {
+@@ -176,6 +339,7 @@ impl WidgetImpl for Video {
                              }
                              EventCallback::Events => {
                                  video.on_event(|event| match event {
@@ -1289,7 +1324,7 @@ index 93364c6..a4b9188 100644
                                      Event::StartFile => {
                                          object.emit_by_name::<()>("playback-started", &[]);
                                      }
-@@ -215,11 +377,22 @@ impl WidgetImpl for Video {
+@@ -215,11 +379,22 @@ impl WidgetImpl for Video {
                  }
              ));
  
@@ -1312,7 +1347,7 @@ index 93364c6..a4b9188 100644
              let mut render_params = vec![
                  RenderParam::ApiType(RenderParamApiType::OpenGl),
                  RenderParam::InitParams(OpenGLInitParams {
-@@ -258,10 +431,35 @@ impl WidgetImpl for Video {
+@@ -258,10 +433,35 @@ impl WidgetImpl for Video {
  
          self.parent_unrealize();
      }
@@ -1532,3 +1567,24 @@ index dce558a..ca5004d 100644
  
  use adw::subclass::prelude::ObjectSubclassIsExt;
  use gtk::glib::{self, Variant, closure_local, object::ObjectExt};
+diff --git a/src/app/window/window.ui b/src/app/window/window.ui
+index 359bf12..12eabb4 100644
+--- a/src/app/window/window.ui
++++ b/src/app/window/window.ui
+@@ -1,6 +1,16 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <interface>
+     <menu id="menu">
++        <section>
++            <item>
++                <attribute name="label" translatable="yes">_Glow for normal video</attribute>
++                <attribute name="action">app.glow</attribute>
++            </item>
++            <item>
++                <attribute name="label" translatable="yes">_Compare: left without, right with glow</attribute>
++                <attribute name="action">app.glow-compare</attribute>
++            </item>
++        </section>
+         <section>
+             <item>
+                 <attribute name="label" translatable="yes">_Preferences</attribute>

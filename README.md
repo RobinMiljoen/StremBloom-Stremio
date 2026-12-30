@@ -27,12 +27,13 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
    ```
 3. Close your normal Stremio, also in the tray, and start **StremGlow** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
 4. Log in. Your add-ons come with your account.
-5. For the glow: open the menu at the top right, then **Preferences**, and switch on **Glow for normal video**.
+5. For the glow: open the menu at the top right and switch on **Glow for normal video**, or press **Ctrl+G**.
+6. To see the difference: **Compare** in the same menu, or **Ctrl+Shift+G**, also in full screen. Left is the normal picture, right the glow.
 
 **Update:** it does not update by itself. Download the new file and do step 2 again. Your login and settings stay.
 
 ## The options
-In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR.
+In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.
 
 | Option | Standard | What it does |
 |---|---|---|
@@ -40,7 +41,7 @@ In Preferences, under "Picture (StremGlow)". They change while you watch, except
 | Glow for normal video | off | The glow. Only use it on a screen with HDR on |
 | Glow strength | 360 | How bright white gets, in nits. 203 is no change. More than your screen can show has no use |
 | Clean up static | 30 | Takes out small dots. Lower it if soft details disappear, 0 is off |
-| Compare | off | A line down the middle: left without the glow, right with it |
+| Compare | off | A line down the middle: left without the glow, right with it. Also works with the glow off, and is off again at the next start |
 | Smooth skies | 0 | Against stripes in plain areas. Takes soft details away. Also works without the glow |
 
 ## Remove it
@@ -75,6 +76,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
+| `tests/keys.sh` | Really presses Ctrl+G and Ctrl+Shift+G |
 | `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
 | `.github/workflows/release.yml` | Builds, tests and makes the release |
 | `VERSION`, `CHANGELOG.md` | The number of StremGlow itself, and what is new |

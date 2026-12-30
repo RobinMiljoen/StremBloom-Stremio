@@ -22,5 +22,4 @@ Speed, 2026-12-30: 175 frames per second at 4K with glow, cleaning and smoothing
 
 ## Not known yet
 - How a real HDR film looks: only normal video with the glow was watched so far.
-- Subtitles, long videos, hiding to the tray and other graphics cards with the new layer.
-- What it does to white subtitles.
+- Long videos, hiding to the tray and other graphics cards with the new layer.

@@ -1,6 +1,8 @@
 # StremGlow
 
-Real HDR in Stremio on Linux, and a glow for video that was never made in HDR, such as most anime.
+Make films, series and above all anime look as good as they can on an HDR screen, inside Stremio on Linux.
+
+That means real HDR where the video has it, and a glow for video that was never made in HDR, such as most anime.
 
 StremGlow is a small set of changes on top of the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell). It is meant to stay the Stremio you know, with your own add-ons.
 
@@ -11,6 +13,9 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 ## What it will do
 - **HDR films and series:** shown as real HDR, inside Stremio.
 - **Normal video, such as anime:** bright parts like lights, magic and the sky may glow. Dark and middle tones stay as they are. You can turn it off and choose how strong it is. It is an effect: it cannot bring back detail that was never in the video.
+
+## Ideas for later
+- **Syncplay:** the same glow when watching together. Syncplay can use mpv as its player, and mpv can load our shader. VLC cannot. Not tested yet.
 
 ## What is here
 | Path | What it is |

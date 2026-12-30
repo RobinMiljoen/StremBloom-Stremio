@@ -39,7 +39,7 @@ scripts/get-stremio.sh
 scripts/build.sh
 flatpak run --user com.stremio.Stremio.Devel
 ```
-The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. The options are in Stremio's own Preferences (the menu at the top right, or Ctrl+comma), under "Picture (StremGlow)": HDR, the glow for normal video and its strength, cleaning up static, and a line down the middle to compare. Only use the glow on a screen with HDR on. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
+The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. The options are in Stremio's own Preferences (the menu at the top right, or Ctrl+comma), under "Picture (StremGlow)": HDR, the glow for normal video and its strength, cleaning up static, a line down the middle to compare, and smoothing skies (that one also works without the glow, 0 is off). Only use the glow on a screen with HDR on. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
 
 ## When Stremio gets an update
 1. Put the new version and its commit in `stremio-version.txt`.

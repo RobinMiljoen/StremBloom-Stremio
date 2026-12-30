@@ -18,7 +18,7 @@ sleep 2; spectacle -b -n -f -o $O/off.png
 put glow=true
 put glow=true glow-peak=500 glow-compare=true
 spectacle -b -n -f -o $O/on.png
-put glow=true glow-smooth=false
+put glow=true static-cleaning=0 sky-smoothing=0
 put glow=false
 wait
 I

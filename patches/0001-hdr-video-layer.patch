@@ -23,10 +23,10 @@ index 8e80d22..62d8783 100644
  ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
  ksni = "0.3.6"
 diff --git a/data/com.stremio.Stremio.gschema.xml b/data/com.stremio.Stremio.gschema.xml
-index 319a37a..1c58431 100644
+index 319a37a..7ec02a8 100644
 --- a/data/com.stremio.Stremio.gschema.xml
 +++ b/data/com.stremio.Stremio.gschema.xml
-@@ -33,5 +33,26 @@
+@@ -33,5 +33,32 @@
              <default>"~/.config/mpv/mpv.conf"</default>
              <summary>Location of the MPV configuration file</summary>
          </key>
@@ -43,9 +43,15 @@ index 319a37a..1c58431 100644
 +            <default>360</default>
 +            <summary>How bright white gets with the glow, in nits (203 is no change)</summary>
 +        </key>
-+        <key name="glow-smooth" type="b">
-+            <default>true</default>
-+            <summary>Smooth noise in plain areas while the glow is on</summary>
++        <key name="static-cleaning" type="i">
++            <range min="0" max="100"/>
++            <default>50</default>
++            <summary>How strongly static is taken out of the picture while the glow is on</summary>
++        </key>
++        <key name="sky-smoothing" type="i">
++            <range min="0" max="100"/>
++            <default>50</default>
++            <summary>How strongly plain areas like skies are smoothed, also without the glow</summary>
 +        </key>
 +        <key name="glow-compare" type="b">
 +            <default>false</default>
@@ -696,7 +702,7 @@ index 0000000..090f42e
 + 
 +         On win32, if desktop wallpaper transition occurs (e.g. setting desktop
 diff --git a/src/app/dialogs/preferences/imp.rs b/src/app/dialogs/preferences/imp.rs
-index f5df64a..d944879 100644
+index f5df64a..1d62b3f 100644
 --- a/src/app/dialogs/preferences/imp.rs
 +++ b/src/app/dialogs/preferences/imp.rs
 @@ -1,9 +1,12 @@
@@ -714,7 +720,7 @@ index f5df64a..d944879 100644
  };
  
  use crate::{
-@@ -23,6 +26,24 @@ pub struct PreferencesDialog {
+@@ -23,6 +26,28 @@ pub struct PreferencesDialog {
      no_window_decorations: TemplateChild<adw::SwitchRow>,
      #[template_child]
      mpv_config_location: TemplateChild<adw::EntryRow>,
@@ -727,7 +733,11 @@ index f5df64a..d944879 100644
 +    #[template_child]
 +    glow_peak_value: TemplateChild<gtk::Adjustment>,
 +    #[template_child]
-+    glow_smooth: TemplateChild<adw::SwitchRow>,
++    static_cleaning: TemplateChild<adw::ActionRow>,
++    #[template_child]
++    static_cleaning_value: TemplateChild<gtk::Adjustment>,
++    #[template_child]
++    sky_smoothing_value: TemplateChild<gtk::Adjustment>,
 +    #[template_child]
 +    glow_compare: TemplateChild<adw::SwitchRow>,
 +}
@@ -739,7 +749,7 @@ index f5df64a..d944879 100644
  }
  
  #[gtk::template_callbacks]
-@@ -121,6 +142,27 @@ impl ObjectImpl for PreferencesDialog {
+@@ -121,6 +146,30 @@ impl ObjectImpl for PreferencesDialog {
  
          let mpv_config_location = settings.string("mpv-config-location");
          self.mpv_config_location.set_text(&mpv_config_location);
@@ -750,7 +760,10 @@ index f5df64a..d944879 100644
 +            .bind("glow-peak", &*self.glow_peak_value, "value")
 +            .build();
 +        settings
-+            .bind("glow-smooth", &*self.glow_smooth, "active")
++            .bind("static-cleaning", &*self.static_cleaning_value, "value")
++            .build();
++        settings
++            .bind("sky-smoothing", &*self.sky_smoothing_value, "value")
 +            .build();
 +        settings
 +            .bind("glow-compare", &*self.glow_compare, "active")
@@ -762,16 +775,16 @@ index f5df64a..d944879 100644
 +            .get_only()
 +            .build();
 +        self.bind_to_glow(&settings, &*self.glow_peak);
-+        self.bind_to_glow(&settings, &*self.glow_smooth);
++        self.bind_to_glow(&settings, &*self.static_cleaning);
 +        self.bind_to_glow(&settings, &*self.glow_compare);
      }
  }
  
 diff --git a/src/app/dialogs/preferences/preferences.xml b/src/app/dialogs/preferences/preferences.xml
-index 59cf85d..88a86e3 100644
+index 59cf85d..a9daf66 100644
 --- a/src/app/dialogs/preferences/preferences.xml
 +++ b/src/app/dialogs/preferences/preferences.xml
-@@ -38,6 +38,66 @@
+@@ -38,6 +38,109 @@
                      </object>
                  </child>
  
@@ -820,9 +833,27 @@ index 59cf85d..88a86e3 100644
 +                        </child>
 +
 +                        <child>
-+                            <object class="AdwSwitchRow" id="glow_smooth">
++                            <object class="AdwActionRow" id="static_cleaning">
 +                                <property name="title" translatable="yes">Clean up static</property>
-+                                <property name="subtitle" translatable="yes">Less noise in skies and around edges. Turn off if soft details disappear</property>
++                                <property name="subtitle" translatable="yes">Takes small dots out of the picture. Lower it if soft details disappear, 0 is off</property>
++
++                                <child>
++                                    <object class="GtkScale">
++                                        <property name="valign">center</property>
++                                        <property name="width-request">200</property>
++                                        <property name="draw-value">true</property>
++                                        <property name="value-pos">left</property>
++                                        <property name="digits">0</property>
++                                        <property name="adjustment">
++                                            <object class="GtkAdjustment" id="static_cleaning_value">
++                                                <property name="lower">0</property>
++                                                <property name="upper">100</property>
++                                                <property name="step-increment">5</property>
++                                                <property name="page-increment">10</property>
++                                            </object>
++                                        </property>
++                                    </object>
++                                </child>
 +                            </object>
 +                        </child>
 +
@@ -830,6 +861,31 @@ index 59cf85d..88a86e3 100644
 +                            <object class="AdwSwitchRow" id="glow_compare">
 +                                <property name="title" translatable="yes">Compare</property>
 +                                <property name="subtitle" translatable="yes">The left half of the video stays without glow</property>
++                            </object>
++                        </child>
++
++                        <child>
++                            <object class="AdwActionRow" id="sky_smoothing">
++                                <property name="title" translatable="yes">Smooth skies</property>
++                                <property name="subtitle" translatable="yes">Against noise and stripes in plain areas. Also works without the glow, 0 is off</property>
++
++                                <child>
++                                    <object class="GtkScale">
++                                        <property name="valign">center</property>
++                                        <property name="width-request">200</property>
++                                        <property name="draw-value">true</property>
++                                        <property name="value-pos">left</property>
++                                        <property name="digits">0</property>
++                                        <property name="adjustment">
++                                            <object class="GtkAdjustment" id="sky_smoothing_value">
++                                                <property name="lower">0</property>
++                                                <property name="upper">100</property>
++                                                <property name="step-increment">5</property>
++                                                <property name="page-increment">10</property>
++                                            </object>
++                                        </property>
++                                    </object>
++                                </child>
 +                            </object>
 +                        </child>
 +                    </object>
@@ -861,7 +917,7 @@ index cbf5ed6..95cb51b 100644
      padding: 0;
      box-shadow: none;
 diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
-index 93364c6..7692c8b 100644
+index 93364c6..6311063 100644
 --- a/src/app/video/imp.rs
 +++ b/src/app/video/imp.rs
 @@ -13,10 +13,18 @@ use libmpv2::{
@@ -894,7 +950,7 @@ index 93364c6..7692c8b 100644
 +#[derive(Clone, Copy, PartialEq)]
 +struct Glow {
 +    peak: i32,
-+    smooth: bool,
++    cleaning: i32,
 +    compare: bool,
 +}
 +
@@ -937,7 +993,7 @@ index 93364c6..7692c8b 100644
              init.set_property("video-sync", "audio")?;
              // Enable zero-copy hardware decoding by default. mpv otherwise
              // defaults to software decoding, and the web UI only ever asks for
-@@ -79,11 +111,121 @@ impl Default for Video {
+@@ -79,11 +111,125 @@ impl Default for Video {
          Self {
              mpv: RefCell::new(mpv),
              render_context: Default::default(),
@@ -1008,7 +1064,7 @@ index 93364c6..7692c8b 100644
 +
 +        Some(Glow {
 +            peak: from_env.unwrap_or_else(|| self.settings.int("glow-peak")),
-+            smooth: self.settings.boolean("glow-smooth"),
++            cleaning: self.settings.int("static-cleaning"),
 +            compare: self.settings.boolean("glow-compare")
 +                || env::var("STREMGLOW_SPLIT").is_ok_and(|value| value == "1"),
 +        })
@@ -1031,12 +1087,12 @@ index 93364c6..7692c8b 100644
 +
 +        if let Some(Glow {
 +            peak,
-+            smooth,
++            cleaning,
 +            compare,
 +        }) = glow
 +        {
 +            let split = u8::from(compare);
-+            let clean = if smooth { 0.012 } else { 0.0 };
++            let clean = 0.012 * f64::from(cleaning) / 50.0;
 +            self.set_property(
 +                "glsl-shader-opts",
 +                format!("peak={peak},split={split},clean={clean}").as_str(),
@@ -1049,29 +1105,37 @@ index 93364c6..7692c8b 100644
 +        self.set_property("target-trc", trc);
 +        self.set_property("target-prim", prim);
 +        self.set_property("glsl-shaders", shader);
-+        // Noise in plain areas like skies stands out more when it is bright: smooth that too.
++    }
++
++    /// Smooths plain areas like skies, drawn lines stay sharp.
++    fn update_skies(&self) {
++        let smoothing = i64::from(self.settings.int("sky-smoothing"));
 +        self.set_property("deband-iterations", 2i64);
-+        self.set_property("deband-threshold", 262i64);
++        self.set_property("deband-threshold", 262 * smoothing / 50);
 +        self.set_property("deband-grain", 0i64);
-+        self.set_property("deband", glow.is_some_and(|glow| glow.smooth));
++        self.set_property("deband", smoothing > 0);
 +    }
 +
      fn on_event<T: Fn(Event)>(&self, callback: T) {
          while let Some(result) = self.mpv.borrow().wait_event(0.0) {
              match result {
-@@ -132,6 +274,19 @@ impl ObjectSubclass for Video {
+@@ -132,6 +278,23 @@ impl ObjectSubclass for Video {
  
  #[glib::derived_properties]
  impl ObjectImpl for Video {
 +    fn constructed(&self) {
 +        self.parent_constructed();
++        self.update_skies();
 +
 +        self.settings.connect_changed(
 +            None,
 +            clone!(
 +                #[weak(rename_to = video)]
 +                self,
-+                move |_, _| video.update_glow()
++                move |_, _| {
++                    video.update_glow();
++                    video.update_skies();
++                }
 +            ),
 +        );
 +    }
@@ -1079,7 +1143,7 @@ index 93364c6..7692c8b 100644
      fn signals() -> &'static [Signal] {
          static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
          SIGNALS.get_or_init(|| {
-@@ -176,6 +331,7 @@ impl WidgetImpl for Video {
+@@ -176,6 +339,7 @@ impl WidgetImpl for Video {
                              }
                              EventCallback::Events => {
                                  video.on_event(|event| match event {
@@ -1087,7 +1151,7 @@ index 93364c6..7692c8b 100644
                                      Event::StartFile => {
                                          object.emit_by_name::<()>("playback-started", &[]);
                                      }
-@@ -215,11 +371,22 @@ impl WidgetImpl for Video {
+@@ -215,11 +379,22 @@ impl WidgetImpl for Video {
                  }
              ));
  
@@ -1110,7 +1174,7 @@ index 93364c6..7692c8b 100644
              let mut render_params = vec![
                  RenderParam::ApiType(RenderParamApiType::OpenGl),
                  RenderParam::InitParams(OpenGLInitParams {
-@@ -258,10 +425,35 @@ impl WidgetImpl for Video {
+@@ -258,10 +433,35 @@ impl WidgetImpl for Video {
  
          self.parent_unrealize();
      }

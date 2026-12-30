@@ -20,7 +20,7 @@
 0.0
 
 //!PARAM clean
-//!DESC Takes static out of the glowing parts: how different in colour a dot may be to be cleaned (0 = off)
+//!DESC Takes static out of the picture: how different in colour a dot may be to be cleaned (0 = off)
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 0.1
@@ -67,7 +67,8 @@ vec4 hook() {
             return color;
     }
     float here = level_of(color.rgb);
-    if (here <= log(start) - 3.0 * 0.25)
+    // Dark parts get no glow, only the cleaning.
+    if (clean <= 0.0 && here <= log(start) - 3.0 * 0.25)
         return color;
 
     // The glow follows the average of the dots around it that look alike. So static in the video

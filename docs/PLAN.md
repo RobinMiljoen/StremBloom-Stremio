@@ -14,7 +14,7 @@ HDR in Stremio, on an invisible KDE screen (KWin 6.8.4, same card): the original
 
 Glow in Stremio, built 2026-12-30: off unless switched on in Stremio's Preferences (`STREMGLOW_GLOW` does the same, for `scripts/compare.sh`). On the invisible screen it switches on for normal video and off for real HDR video, also when the second video is of the other kind. `scripts/compare.sh` shows both halves. Still to do: only on a screen that has HDR on.
 
-Static: compression leaves specks around edges. The glow used to lift every dot by itself, which made them stand out. Now it follows the average of the 5 by 5 dots around it that look alike, and also takes out dots that differ only a little in colour (comparing brightness alone made equally bright colours mix, `scripts/test-colours.py`). In screenshots of Mushoku Tensei, specks near clouds went from 177 (first glow) to 27, the original has 65. Drawn lines stay as sharp.
+Static: compression leaves specks around edges. The glow used to lift every dot by itself, which made them stand out. Now it follows the average of the 5 by 5 dots around it that look alike, and also takes out dots that differ only a little in colour (comparing brightness alone made equally bright colours mix, `scripts/test-colours.py`). In screenshots of Mushoku Tensei, specks near clouds went from 177 (first glow) to 27, the original has 65. Drawn lines stay as sharp. The cleaning also works in dark parts, which get no glow.
 
 Seen on a real OLED with HDR on (KDE, AMD), 2026-12-30: the video arrives as BT.2020 with PQ, and in the half-and-half view the glow side is clearly brighter, less gray and shows more detail in snow.
 

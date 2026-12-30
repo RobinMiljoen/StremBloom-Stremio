@@ -35,4 +35,6 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 The changes in this project were written with AI (Claude). They build on the work of Stremio, Stremio Turbo and mpv. Every project we used or learned from is in [NOTICE.md](NOTICE.md).
 
 ## Licence
+StremGlow is free. Use it, copy it and change it as you like. Please don't sell it. (That is a request, not an extra rule: the licence below is what counts.)
+
 [GPL-3.0](LICENSE), the same as Stremio for Linux.

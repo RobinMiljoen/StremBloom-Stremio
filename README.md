@@ -6,7 +6,7 @@ That means real HDR where the video has it, and a glow for video that was never 
 
 StremGlow is a small set of changes on top of the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell). It is meant to stay the Stremio you know, with your own add-ons.
 
-**Status: early test version.** The HDR part builds, and Stremio sends the video to KDE as HDR. It has not been judged on a real HDR screen yet. There is no ready app to download, you build it yourself. See [the plan](docs/PLAN.md).
+**Status: early test version, works on one PC** (KDE, AMD, an OLED screen with HDR on). Normal video with the glow was watched on it, a real HDR film not yet. There is no ready app to download, you build it yourself. See [the plan](docs/PLAN.md).
 
 **Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
 

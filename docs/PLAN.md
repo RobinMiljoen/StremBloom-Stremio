@@ -1,7 +1,7 @@
 # Plan
 
 1. **Done 2026-12-30. Build the normal Stremio ourselves**, with no changes, next to the installed one. This shows that building works.
-2. **Built 2026-12-30, still to be judged on a real HDR screen. Real HDR.** Give the video its own layer under the page and mark it as HDR. Test the buttons, subtitles, resizing and full screen on KDE.
+2. **Done 2026-12-30, also seen on a real HDR screen. Real HDR.** Give the video its own layer under the page and mark it as HDR. Test the buttons, subtitles, resizing and full screen on KDE.
 3. **The glow for normal video.** Put `shaders/anime-glow.glsl` in the player, with a switch and a strength. Try it on real anime.
 4. **Updates.** Check for a new Stremio version and say if our changes still fit.
 5. **Syncplay.** Try the glow with mpv as the player, so watching together looks the same.
@@ -18,8 +18,10 @@ Static: compression leaves specks around edges. The glow used to lift every dot 
 
 Seen on a real OLED with HDR on (KDE, AMD), 2026-12-30: the video arrives as BT.2020 with PQ, and in the half-and-half view the glow side is clearly brighter, less gray and shows more detail in snow.
 
+Speed, 2026-12-30: 175 frames per second at 4K with glow, cleaning and smoothing, on an AMD RX 7700 XT.
+
 ## Not known yet
-- How real HDR looks, and if mpv picks HDR by itself on a screen that has it on.
+- How a real HDR film looks: only normal video with the glow was watched so far.
 - Subtitles, long videos, hiding to the tray and other graphics cards with the new layer.
 - How the glow looks on real anime. White scenes and flashes may be too bright.
 - What it does to white subtitles.

@@ -917,7 +917,7 @@ index cbf5ed6..95cb51b 100644
      padding: 0;
      box-shadow: none;
 diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
-index 93364c6..6311063 100644
+index 93364c6..a4b9188 100644
 --- a/src/app/video/imp.rs
 +++ b/src/app/video/imp.rs
 @@ -13,10 +13,18 @@ use libmpv2::{
@@ -993,7 +993,7 @@ index 93364c6..6311063 100644
              init.set_property("video-sync", "audio")?;
              // Enable zero-copy hardware decoding by default. mpv otherwise
              // defaults to software decoding, and the web UI only ever asks for
-@@ -79,11 +111,125 @@ impl Default for Video {
+@@ -79,11 +111,123 @@ impl Default for Video {
          Self {
              mpv: RefCell::new(mpv),
              render_context: Default::default(),
@@ -1007,9 +1007,7 @@ index 93364c6..6311063 100644
 +/// Without HDR in the preferences, or with STREMGLOW_HDR=0, the video stays in the window, as in the
 +/// original Stremio.
 +fn create_layer(settings: &Settings) -> Option<Layer> {
-+    if !settings.boolean("hdr")
-+        || env::var("STREMGLOW_HDR").is_ok_and(|value| value == "0")
-+    {
++    if !settings.boolean("hdr") || env::var("STREMGLOW_HDR").is_ok_and(|value| value == "0") {
 +        return None;
 +    }
 +
@@ -1119,7 +1117,7 @@ index 93364c6..6311063 100644
      fn on_event<T: Fn(Event)>(&self, callback: T) {
          while let Some(result) = self.mpv.borrow().wait_event(0.0) {
              match result {
-@@ -132,6 +278,23 @@ impl ObjectSubclass for Video {
+@@ -132,6 +276,23 @@ impl ObjectSubclass for Video {
  
  #[glib::derived_properties]
  impl ObjectImpl for Video {
@@ -1143,7 +1141,7 @@ index 93364c6..6311063 100644
      fn signals() -> &'static [Signal] {
          static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
          SIGNALS.get_or_init(|| {
-@@ -176,6 +339,7 @@ impl WidgetImpl for Video {
+@@ -176,6 +337,7 @@ impl WidgetImpl for Video {
                              }
                              EventCallback::Events => {
                                  video.on_event(|event| match event {
@@ -1151,7 +1149,7 @@ index 93364c6..6311063 100644
                                      Event::StartFile => {
                                          object.emit_by_name::<()>("playback-started", &[]);
                                      }
-@@ -215,11 +379,22 @@ impl WidgetImpl for Video {
+@@ -215,11 +377,22 @@ impl WidgetImpl for Video {
                  }
              ));
  
@@ -1174,7 +1172,7 @@ index 93364c6..6311063 100644
              let mut render_params = vec![
                  RenderParam::ApiType(RenderParamApiType::OpenGl),
                  RenderParam::InitParams(OpenGLInitParams {
-@@ -258,10 +433,35 @@ impl WidgetImpl for Video {
+@@ -258,10 +431,35 @@ impl WidgetImpl for Video {
  
          self.parent_unrealize();
      }
@@ -1212,10 +1210,10 @@ index 93364c6..6311063 100644
          let mut fbo = 0;
 diff --git a/src/app/video/layer.rs b/src/app/video/layer.rs
 new file mode 100644
-index 0000000..c9ba29b
+index 0000000..77d215e
 --- /dev/null
 +++ b/src/app/video/layer.rs
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,167 @@
 +//! The video's own layer: a black Wayland surface under the window, where mpv puts the video.
 +//!
 +//!   window (GTK, see-through)      the page with its controls
@@ -1328,12 +1326,9 @@ index 0000000..c9ba29b
 +            self.unlink();
 +        }
 +        let (link, _) = self.link.get_or_insert_with(|| {
-+            let link = self.subcompositor.get_subsurface(
-+                &self.surface,
-+                &parent,
-+                &self.queue.handle(),
-+                (),
-+            );
++            let link =
++                self.subcompositor
++                    .get_subsurface(&self.surface, &parent, &self.queue.handle(), ());
 +            link.place_below(&parent);
 +            // mpv shows its frames when they are due, not when the page draws.
 +            link.set_desync();

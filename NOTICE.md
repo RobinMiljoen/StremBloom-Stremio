@@ -16,4 +16,4 @@
 | [Stremio TV](https://github.com/Plasma-Bigscreen-Suite/stremio-tv) | MIT | The same method in another Stremio app |
 | [Starsync RS](https://github.com/Foxyz1302/starsync-rs) | none given | Brightening only the bright half of normal video |
 
-Stremio's streaming server (`server.js`) is not in this repository. The build gets it from Stremio.
+Stremio's streaming server (`server.js`) is not in this repository. It is not in our download either: the app gets it from Stremio at the first start.

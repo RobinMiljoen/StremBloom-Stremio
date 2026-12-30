@@ -4,7 +4,7 @@ HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linu
 
 It is a small set of changes on top of Stremio. It stays the Stremio you know, with your own account and add-ons, and it installs next to your normal Stremio, with the same rights on your PC.
 
-> **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film, subtitles and hiding to the tray were not tested yet. There is no ready app to download: you build it yourself.
+> **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film and hiding to the tray were not tested yet.
 
 **Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
 
@@ -15,28 +15,21 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 
 ## What you need
 - Linux with KDE Plasma 6 on Wayland, and a screen with HDR **switched on** in the system settings. Other desktops are not tested. Without support for HDR colours, the video is shown the normal way.
-- `git`, `python3` (with `venv`), `curl` and `flatpak`.
-- About 9 GB of free space while building, and an internet connection.
+- A normal 64-bit PC (x86_64), and `flatpak`.
+- About 2 GB of free space, less if you already have other Flatpak apps.
 
 ## Install
-1. Get the build tools, only for your own user:
+1. Download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremGlow/releases/latest).
+2. Open a terminal in the folder with that file:
    ```bash
    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-   flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
+   flatpak install --user ./StremGlow-*.flatpak
    ```
-2. Get StremGlow and build it. This takes some minutes:
-   ```bash
-   git clone https://github.com/RobinMiljoen/StremGlow
-   cd StremGlow
-   scripts/get-stremio.sh
-   scripts/build.sh
-   ```
-3. Close your normal Stremio, also in the tray, and start this one:
-   ```bash
-   flatpak run --user io.github.robinmiljoen.StremGlow
-   ```
+3. Close your normal Stremio, also in the tray, and start **StremGlow** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
 4. Log in. Your add-ons come with your account.
 5. For the glow: open the menu at the top right, then **Preferences**, and switch on **Glow for normal video**.
+
+**Update:** it does not update by itself. Download the new file and do step 2 again. Your login and settings stay.
 
 ## The options
 In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR.
@@ -54,7 +47,7 @@ In Preferences, under "Picture (StremGlow)". They change while you watch, except
 ```bash
 flatpak uninstall --user --delete-data io.github.robinmiljoen.StremGlow
 ```
-Then delete the `StremGlow` folder. The build tools go with `flatpak uninstall --user` and the names from step 1. Your normal Stremio is not touched.
+Your normal Stremio is not touched.
 
 ## If something is wrong
 - **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
@@ -75,18 +68,37 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
 | `scripts/build.sh` | Builds it and installs it as `io.github.robinmiljoen.StremGlow` |
+| `scripts/bundle.sh` | Makes the file people can download |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
 | `patches/` | Our changes to Stremio and its mpv |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
-| `tests/*.sh` | Try the built app on an invisible KDE screen |
+| `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
+| `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
+| `.github/workflows/release.yml` | Builds, tests and makes the release |
+| `VERSION`, `CHANGELOG.md` | The number of StremGlow itself, and what is new |
 | `docs/PLAN.md` | What was done, measured and is still open |
+
+## Build it yourself
+Needs `git`, `python3` (with `venv`) and about 9 GB of free space.
+```bash
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
+git clone https://github.com/RobinMiljoen/StremGlow
+cd StremGlow
+scripts/get-stremio.sh
+scripts/build.sh
+```
+This installs it as well.
+
+## Make a release
+Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and push to `main`. GitHub builds the file, installs it on a clean PC and starts it. Only if that works, it appears under Releases.
 
 ## When Stremio gets an update
 1. Put the new version, its commit and the sha256 of its `server.js` in `stremio-version.txt`.
 2. Run `scripts/get-stremio.sh`. It stops with a message if one of our changes no longer fits.
-3. Fix that change if needed, build and test.
+3. Fix that change if needed, build and test, then make a release.
 
 ## Made with AI
 The changes in this project were written with AI (Claude). They build on the work of Stremio, Stremio Turbo and mpv. Every project we used or learned from is in [NOTICE.md](NOTICE.md).

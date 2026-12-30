@@ -19,6 +19,13 @@
 //!MAXIMUM 1.0
 0.0
 
+//!PARAM clean
+//!DESC Takes static out of the glowing parts: how different in colour a dot may be to be cleaned (0 = off)
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 0.1
+0.012
+
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!DESC StremGlow: let the bright parts of normal (SDR) video glow
@@ -43,6 +50,13 @@ vec3 nits_to_pq(vec3 n) {
     return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), vec3(2523.0 / 32.0));
 }
 
+// How far the brightest of red, green and blue is open in the video itself (BT.709), so that a
+// full red or blue glows as much as white. In BT.2020 those look darker than they are.
+float level_of(vec3 color) {
+    vec3 video = TO_BT709 * pq_to_nits(color);
+    return log(max(max(video.r, max(video.g, video.b)) / WHITE, 0.001));
+}
+
 vec4 hook() {
     vec4 color = HOOKED_tex(HOOKED_pos);
     if (split > 0.5) {
@@ -52,15 +66,30 @@ vec4 hook() {
         if (x < 0.0)
             return color;
     }
-    vec3 nits = pq_to_nits(color.rgb);
-    // How far the brightest of red, green and blue is open in the video itself (BT.709), so that a
-    // full red or blue glows as much as white. In BT.2020 those look darker than they are.
-    vec3 video = TO_BT709 * nits;
-    float level = max(video.r, max(video.g, video.b)) / WHITE;
-    if (level <= start)
+    float here = level_of(color.rgb);
+    if (here <= log(start) - 3.0 * 0.25)
         return color;
-    // Even steps for the eye (log): a steeper rise makes the grain in the video stand out.
-    float glow = smoothstep(0.0, 1.0, log(level / start) / log(1.0 / start));
-    color.rgb = nits_to_pq(nits * pow(peak / WHITE, glow));
+
+    // The glow follows the average of the dots around it that look alike. So static in the video
+    // gets brighter together with its surroundings, but does not stand out more.
+    float sum = 0.0, weights = 0.0;
+    vec4 calm = vec4(color.rgb, 1.0);
+    for (int y = -2; y <= 2; y++) {
+        for (int x = -2; x <= 2; x++) {
+            vec3 other = HOOKED_tex(HOOKED_pos + 2.0 * vec2(x, y) * HOOKED_pt).rgb;
+            float near = level_of(other);
+            float unlike = (near - here) / 0.25;
+            float weight = exp(-unlike * unlike);
+            sum += weight * near;
+            weights += weight;
+            if (clean > 0.0) {
+                vec3 far = (other - color.rgb) / clean;
+                calm += exp(-dot(far, far)) * vec4(other, 1.0);
+            }
+        }
+    }
+    // Even steps for the eye (log), from no glow at start to all of it at white.
+    float glow = smoothstep(0.0, 1.0, 1.0 - (sum / weights) / log(start));
+    color.rgb = nits_to_pq(pq_to_nits(calm.rgb / calm.a) * pow(peak / WHITE, glow));
     return color;
 }

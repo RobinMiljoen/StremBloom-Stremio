@@ -22,7 +22,7 @@ stop_helpers() {
 trap 'kill $H; stop_helpers 2>/dev/null; sleep 1; fusermount3 -uz $XDG_RUNTIME_DIR/doc 2>/dev/null; rm -rf $XDG_RUNTIME_DIR' EXIT
 cat > $O/in.sh <<I
 ( for s in 5 8 11 14; do sleep 3; [ \$s = 5 ] && sleep 2; spectacle -b -n -f -o $O/shot-\$s.png 2>/dev/null; done ) &
-WAYLAND_DEBUG=1 timeout -k 2 26 flatpak run --user --env=RUST_LOG=debug --env=WAYLAND_DEBUG=1 --env=HOME=$O/home --filesystem=$T $* com.stremio.Stremio.Devel --url "http://127.0.0.1:$PORT/page.html?clip=$CLIP" > $O/app.log 2>&1
+WAYLAND_DEBUG=1 timeout -k 2 26 flatpak run --user --env=RUST_LOG=debug --env=WAYLAND_DEBUG=1 --env=HOME=$O/home --filesystem=$T $* --command=sh com.stremio.Stremio.Devel -c "export XDG_CONFIG_HOME=$O/home/.config GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:$PORT/page.html?clip=$CLIP'" > $O/app.log 2>&1
 echo "app exit \$?" > $O/exit
 I
 timeout -k 2 40 dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sg --exit-with-session "bash $O/in.sh" 2> $O/kwin.log

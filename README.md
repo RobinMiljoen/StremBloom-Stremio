@@ -27,7 +27,9 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 | `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR, and the glow |
 | `shaders/anime-glow.glsl` | The glow for normal video, first version |
 | `mpv/glow.conf` | The glow for mpv itself, also for Syncplay |
-| `scripts/test-sky.py` | Measures noise in skies and sharpness of lines with the glow |
+| `scripts/test-sky.py`, `scripts/test-edges.py` | Measure static in skies and around edges, and sharpness of lines, with the glow |
+| `scripts/test-colours.py` | Checks that colours next to each other do not mix in the glow |
+| `tests/options.sh` | Changes the options while a video is open, on an invisible KDE screen |
 | `tests/hdr-layer.sh` | Plays test clips in our Stremio on an invisible KDE screen |
 | `scripts/test-glow.py` | Measures the glow, without opening a window |
 
@@ -37,7 +39,7 @@ scripts/get-stremio.sh
 scripts/build.sh
 flatpak run --user com.stremio.Stremio.Devel
 ```
-The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. Start it with `--env=STREMGLOW_GLOW=360` for the anime glow (white goes up to 360 nits, only use it on a screen with HDR on), or with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
+The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. The options are in Stremio's own Preferences (the menu at the top right, or Ctrl+comma), under "Picture (StremGlow)": HDR, the glow for normal video and its strength, cleaning up static, and a line down the middle to compare. Only use the glow on a screen with HDR on. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
 
 ## When Stremio gets an update
 1. Put the new version and its commit in `stremio-version.txt`.

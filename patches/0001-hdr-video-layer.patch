@@ -687,7 +687,7 @@ index cbf5ed6..95cb51b 100644
      padding: 0;
      box-shadow: none;
 diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
-index 93364c6..419156d 100644
+index 93364c6..4df4ee6 100644
 --- a/src/app/video/imp.rs
 +++ b/src/app/video/imp.rs
 @@ -13,10 +13,18 @@ use libmpv2::{
@@ -755,7 +755,7 @@ index 93364c6..419156d 100644
              init.set_property("video-sync", "audio")?;
              // Enable zero-copy hardware decoding by default. mpv otherwise
              // defaults to software decoding, and the web UI only ever asks for
-@@ -79,11 +103,82 @@ impl Default for Video {
+@@ -79,11 +103,87 @@ impl Default for Video {
          Self {
              mpv: RefCell::new(mpv),
              render_context: Default::default(),
@@ -833,12 +833,17 @@ index 93364c6..419156d 100644
 +        self.set_property("target-trc", trc);
 +        self.set_property("target-prim", prim);
 +        self.set_property("glsl-shaders", shader);
++        // The glow makes noise in plain areas like skies stand out: smooth that, drawn lines stay sharp.
++        self.set_property("deband-iterations", 2i64);
++        self.set_property("deband-threshold", 262i64);
++        self.set_property("deband-grain", 0i64);
++        self.set_property("deband", glow);
 +    }
 +
      fn on_event<T: Fn(Event)>(&self, callback: T) {
          while let Some(result) = self.mpv.borrow().wait_event(0.0) {
              match result {
-@@ -176,6 +271,7 @@ impl WidgetImpl for Video {
+@@ -176,6 +276,7 @@ impl WidgetImpl for Video {
                              }
                              EventCallback::Events => {
                                  video.on_event(|event| match event {
@@ -846,7 +851,7 @@ index 93364c6..419156d 100644
                                      Event::StartFile => {
                                          object.emit_by_name::<()>("playback-started", &[]);
                                      }
-@@ -215,11 +311,22 @@ impl WidgetImpl for Video {
+@@ -215,11 +316,22 @@ impl WidgetImpl for Video {
                  }
              ));
  
@@ -869,7 +874,7 @@ index 93364c6..419156d 100644
              let mut render_params = vec![
                  RenderParam::ApiType(RenderParamApiType::OpenGl),
                  RenderParam::InitParams(OpenGLInitParams {
-@@ -258,10 +365,35 @@ impl WidgetImpl for Video {
+@@ -258,10 +370,35 @@ impl WidgetImpl for Video {
  
          self.parent_unrealize();
      }

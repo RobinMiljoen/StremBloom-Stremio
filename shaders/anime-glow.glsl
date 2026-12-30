@@ -8,9 +8,9 @@
 //!PARAM start
 //!DESC From which part of normal white the glow starts
 //!TYPE float
-//!MINIMUM 0.0
+//!MINIMUM 0.05
 //!MAXIMUM 0.95
-0.5
+0.3
 
 //!PARAM split
 //!DESC 1 = to compare: the left half stays normal, with a line in the middle
@@ -27,6 +27,11 @@
 // Everything darker than `start` stays exactly as it was. Red, green and blue get the same
 // factor, so the colour itself does not change.
 #define WHITE 203.0
+
+// Linear BT.2020 to BT.709 (ITU-R BT.2087), written per column.
+const mat3 TO_BT709 = mat3( 1.6605, -0.1246, -0.0182,
+                           -0.5876,  1.1329, -0.1006,
+                           -0.0728, -0.0083,  1.1187);
 
 vec3 pq_to_nits(vec3 e) {
     vec3 p = pow(clamp(e, 0.0, 1.0), vec3(32.0 / 2523.0));
@@ -48,10 +53,14 @@ vec4 hook() {
             return color;
     }
     vec3 nits = pq_to_nits(color.rgb);
-    float level = max(nits.r, max(nits.g, nits.b)) / WHITE;
+    // How far the brightest of red, green and blue is open in the video itself (BT.709), so that a
+    // full red or blue glows as much as white. In BT.2020 those look darker than they are.
+    vec3 video = TO_BT709 * nits;
+    float level = max(video.r, max(video.g, video.b)) / WHITE;
     if (level <= start)
         return color;
-    float glow = smoothstep(start, 1.0, level);
-    color.rgb = nits_to_pq(nits * mix(1.0, peak / WHITE, glow));
+    // Even steps for the eye (log): a steeper rise makes the grain in the video stand out.
+    float glow = smoothstep(0.0, 1.0, log(level / start) / log(1.0 / start));
+    color.rgb = nits_to_pq(nits * pow(peak / WHITE, glow));
     return color;
 }

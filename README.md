@@ -27,6 +27,7 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 | `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR, and the glow |
 | `shaders/anime-glow.glsl` | The glow for normal video, first version |
 | `mpv/glow.conf` | The glow for mpv itself, also for Syncplay |
+| `scripts/test-sky.py` | Measures noise in skies and sharpness of lines with the glow |
 | `tests/hdr-layer.sh` | Plays test clips in our Stremio on an invisible KDE screen |
 | `scripts/test-glow.py` | Measures the glow, without opening a window |
 

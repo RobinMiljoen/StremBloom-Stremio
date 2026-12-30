@@ -8,11 +8,13 @@
 6. **Later:** offer the HDR part to Stremio itself. A Windows version only if it is needed: Stremio's Windows app already has HDR settings.
 
 ## Measured so far (2026-12-30)
-The glow, on an AMD RX 7700 XT with `scripts/test-glow.py`: tones up to half of normal white do not change, white goes from 203 to about 400 nits, colours stay the same.
+The glow, on an AMD RX 7700 XT with `scripts/test-glow.py`: tones up to 30% of normal white do not change, white goes from 203 to about 400 nits, colours stay the same. Small differences (grain) get at most 1.9 times stronger. The first version started at half of white and made them 2.5 times stronger, which was visible as noise. A full red, green or blue gets as much glow as white. With the smoothing (mpv's `deband`) noise in a plain sky goes back to about the level without glow, and drawn lines stay sharp (`scripts/test-sky.py`).
 
 HDR in Stremio, on an invisible KDE screen (KWin 6.8.4, same card): the original draws HDR video in its window as normal video. With patch 0001 the video has its own layer and mpv describes it to KDE as BT.2020 with PQ, when told to (that screen itself has no HDR). Buttons over the video, full screen and back, a second video, closing, and the normal player with `STREMGLOW_HDR=0` all work. Hardware decoding stays on.
 
 Glow in Stremio, built 2026-12-30: off unless `STREMGLOW_GLOW` is set. On the invisible screen it switches on for normal video and off for real HDR video, also when the second video is of the other kind. `scripts/compare.sh` shows both halves. Still to do: a switch and the strength inside Stremio, and only on a screen that has HDR on.
+
+Seen on a real OLED with HDR on (KDE, AMD), 2026-12-30: the video arrives as BT.2020 with PQ, and in the half-and-half view the glow side is clearly brighter, less gray and shows more detail in snow.
 
 ## Not known yet
 - How real HDR looks, and if mpv picks HDR by itself on a screen that has it on.

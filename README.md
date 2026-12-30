@@ -2,7 +2,7 @@
 
 HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), and a glow that makes normal video, such as most anime, look good on an HDR screen.
 
-It is a small set of changes on top of Stremio. It stays the Stremio you know, with your own account and add-ons, and it installs next to your normal Stremio.
+It is a small set of changes on top of Stremio. It stays the Stremio you know, with your own account and add-ons, and it installs next to your normal Stremio, with the same rights on your PC.
 
 > **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film, subtitles and hiding to the tray were not tested yet. There is no ready app to download: you build it yourself.
 
@@ -59,6 +59,7 @@ Then delete the `StremGlow` folder. The build tools go with `flatpak uninstall -
 ## If something is wrong
 - **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
 - **No picture:** start it with `flatpak run --user --env=STREMGLOW_HDR=0 com.stremio.Stremio.Devel`. That uses Stremio's normal player.
+- **You want to share a log:** read it first. A log made with `RUST_LOG` can hold links you watched and IP addresses. Without it, almost nothing is logged.
 - **Videos do not load:** close your other Stremio, they share the part that loads videos.
 
 ## For mpv and Syncplay
@@ -83,7 +84,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `docs/PLAN.md` | What was done, measured and is still open |
 
 ## When Stremio gets an update
-1. Put the new version and its commit in `stremio-version.txt`.
+1. Put the new version, its commit and the sha256 of its `server.js` in `stremio-version.txt`.
 2. Run `scripts/get-stremio.sh`. It stops with a message if one of our changes no longer fits.
 3. Fix that change if needed, build and test.
 

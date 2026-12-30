@@ -8,14 +8,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
-read -r tag < stremio-version.txt
+{ read -r tag; read -r _; read -r server_sum; } < stremio-version.txt
 dir=$(realpath "${1:-build/stremio-$tag}")
 manifest=flatpak/com.stremio.Stremio.Devel.json
 generator=$root/build/stremio-$tag/flatpak/flatpak-builder-tools/cargo/flatpak-cargo-generator.py
 
 if [ ! -x build/hostvenv/bin/python ]; then
     python3 -m venv build/hostvenv
-    build/hostvenv/bin/pip --quiet install aiohttp toml
+    build/hostvenv/bin/pip --quiet install aiohttp==3.14.5 toml==0.10.2
 fi
 cd "$dir"
 cp "$root/shaders/anime-glow.glsl" data/
@@ -25,6 +25,10 @@ version=$(sed -n '/package.metadata.server/,$p' Cargo.toml | grep -m1 '^version'
 url=https://dl.strem.io/server/$version/desktop/server.js
 curl -fsSL "$url" -o "$root/build/server.js"
 sum=$(sha256sum "$root/build/server.js" | cut -d' ' -f1)
+if [ "$sum" != "$server_sum" ]; then
+    echo "server.js $version is not the file we tested (sha256 $sum). Stopped." >&2
+    exit 1
+fi
 printf '{ "type": "file", "url": "%s", "sha256": "%s" }\n' "$url" "$sum" > flatpak/server-source.json
 
 flatpak run org.flatpak.Builder --user --install --force-clean --ccache --disable-rofiles-fuse \

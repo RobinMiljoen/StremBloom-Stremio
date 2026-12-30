@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the Stremio version named in stremio-version.txt and puts our patches on it.
-# stremio-version.txt: line 1 the tag, line 2 the commit it must be.
+# stremio-version.txt: line 1 the tag, line 2 the commit it must be,
+# line 3 the sha256 of Stremio's server.js (used by build.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD

@@ -13,7 +13,7 @@ export PORT=$((19000 + RANDOM % 900))
 python3 -m http.server $PORT --bind 127.0.0.1 --directory $O > $O/http.log 2>&1 & H=$!
 cat > $O/in.sh <<'I'
 A=com.stremio.Stremio.Devel
-timeout -k 2 27 flatpak run --user --env=HOME=$O/home --command=sh --filesystem=$O $A -c "export XDG_CONFIG_HOME=$O/home/.config GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:$PORT/page.html?clip=sdr'" >> $O/app.log 2>&1 & 
+timeout -k 2 27 flatpak run --user --env=RUST_LOG=debug --env=HOME=$O/home --command=sh --filesystem=$O $A -c "export XDG_CONFIG_HOME=$O/home/.config GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:$PORT/page.html?clip=sdr'" >> $O/app.log 2>&1 & 
 sleep 6; echo "== start" >> $O/app.log
 K=$O/home/.config/glib-2.0/settings/keyfile
 put(){ mkdir -p $(dirname $K); echo "== $*" >> $O/app.log; printf "[com/stremio/stremio]\n$(printf '%s\\n' "$@")" > $K.new; mv $K.new $K; sleep 2; }

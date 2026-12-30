@@ -13,6 +13,6 @@ fi
 log=$(cd "$(dirname "$0")/.." && pwd)/build/hdr-check.txt
 mkdir -p "$(dirname "$log")"
 echo "Close Stremio to stop. What goes to the screen is saved in $log"
-flatpak run --user --env=WAYLAND_DEBUG=1 --env=STREMGLOW_GLOW="$peak" --env=STREMGLOW_SPLIT=1 \
+flatpak run --user --env=WAYLAND_DEBUG=1 --env=RUST_LOG=info --env=STREMGLOW_GLOW="$peak" --env=STREMGLOW_SPLIT=1 \
     com.stremio.Stremio.Devel 2>&1 |
     grep --line-buffered -E 'set_tf_named|set_primaries_named|VO: |No HDR' > "$log" || true

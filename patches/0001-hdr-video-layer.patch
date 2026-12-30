@@ -60,10 +60,36 @@ index 319a37a..11b637f 100644
      </schema>
  </schemalist>
 diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
-index 4b27287..5132980 100644
+index 4b27287..15b2880 100644
 --- a/flatpak/com.stremio.Stremio.Devel.json
 +++ b/flatpak/com.stremio.Stremio.Devel.json
-@@ -69,6 +69,7 @@
+@@ -31,22 +31,17 @@
+         "--device=all",
+         "--persist=.stremio-server",
+         "--filesystem=xdg-download",
+-        "--filesystem=xdg-config",
++        "--filesystem=xdg-config/mpv:ro",
+         "--filesystem=xdg-run/pipewire-0:ro",
+         "--filesystem=xdg-run/discord-ipc-0",
+         "--filesystem=xdg-run/app/com.discordapp.Discord:create",
+-        "--filesystem=/var/lib/flatpak/app/org.videolan.vlc:ro",
+-        "--filesystem=/var/lib/flatpak/app/io.mpv.MPV:ro",
+-        "--filesystem=/var/lib/flatpak/app/io.github.celluloid_player.Celluloid:ro",
+-        "--filesystem=host-os",
+-        "--talk-name=org.freedesktop.Flatpak",
++        "--filesystem=xdg-run/stremio:create",
+         "--talk-name=org.kde.StatusNotifierWatcher",
+         "--own-name=com.stremio.Stremio.Devel",
+         "--own-name=org.mpris.MediaPlayer2.Stremio",
+         "--env=SERVER_PATH=/app/libexec/stremio/server.js",
+         "--env=ANV_DEBUG=video-decode,video-encode",
+-        "--env=LD_LIBRARY_PATH=/app/lib:/app/lib64",
+-        "--env=RUST_LOG=debug"
++        "--env=LD_LIBRARY_PATH=/app/lib:/app/lib64"
+     ],
+     "build-options": {
+         "append-path": "/usr/lib/sdk/rust-stable/bin",
+@@ -69,6 +64,7 @@
              "post-install": [
                  "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
                  "install -Dm644 server.js -t /app/libexec/stremio",
@@ -71,7 +97,7 @@ index 4b27287..5132980 100644
                  "install -Dm755 data/stremio.sh /app/bin/stremio",
                  "mkdir -p /app/etc/fonts",
                  "sh data/fonts-conf.sh > /app/etc/fonts/stremio.conf",
-@@ -126,8 +127,12 @@
+@@ -126,8 +122,12 @@
                      "sources": [
                          {
                              "type": "archive",
@@ -86,7 +112,7 @@ index 4b27287..5132980 100644
                          }
                      ],
                      "modules": [
-@@ -157,7 +162,7 @@
+@@ -157,7 +157,7 @@
                                  {
                                      "type": "git",
                                      "url": "https://github.com/haasn/libplacebo.git",

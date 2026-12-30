@@ -1,5 +1,5 @@
 """Noise in a plain sky and sharpness of drawn lines after the glow, for several smoothing strengths.
-Stremio and mpv/glow.conf use 16 x2 (deband-threshold 262 in mpv, which is 16 times 16.384)."""
+In Stremio this is "Smooth skies": 16 x2 is 50 on the slider (deband-threshold 262 in mpv), the standard is 0."""
 import pathlib,random,struct,subprocess,sys,statistics as st
 random.seed(1); W,H=640,360
 sh=str(pathlib.Path(__file__).resolve().parent.parent/'shaders/anime-glow.glsl')

@@ -4,11 +4,16 @@
 #   pq: mpv is told to send HDR, because the invisible screen has none itself.
 # Good: "app exit 0", all five /say steps, and with pq: set_primaries_named(6) and set_tf_named(11).
 # Pictures and logs: build/hdrtest/<name>. Needs KDE (kwin_wayland, spectacle), ffmpeg and python3.
-R=$(cd "$(dirname "$0")/.." && pwd); T=$R/build/hdrtest; mkdir -p $T; cp $R/tests/hdr-page.html $T/page.html
+R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+# This test empties its own folder, so no spaces or odd characters in its path.
+case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremGlow in a folder without spaces or special characters for this test."; exit 1 ;; esac
+[[ $1 =~ ^[A-Za-z0-9]+$ && $2 =~ ^(hdr|sdr)$ && $3 =~ ^(pq|normal)$ ]] || { echo "Use: tests/hdr-layer.sh name hdr|sdr pq|normal"; exit 1; }
+T=$R/build/hdrtest; mkdir -p $T; cp $R/tests/hdr-page.html $T/page.html
 [ -f $T/sdr.mkv ] || ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=4 -c:v libx264 -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 $T/sdr.mkv
 [ -f $T/hdr.mkv ] || ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=4 -c:v libx265 -x265-params log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc -pix_fmt yuv420p10le -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc $T/hdr.mkv
 N=$1; CLIP=$2; MODE=$3; shift 3; O=$T/$N; rm -rf $O; mkdir -p $O/config $O/cache $O/home/.config/mpv
-export XDG_RUNTIME_DIR=$(mktemp -d /run/user/1000/sg-test.XXXX) XDG_CONFIG_HOME=$O/config XDG_CACHE_HOME=$O/cache XDG_DATA_HOME=$O/data FLATPAK_USER_DIR=$HOME/.local/share/flatpak KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+RUN=$(mktemp -d "/run/user/$(id -u)/sg-test.XXXX") || exit 1
+export XDG_RUNTIME_DIR=$RUN XDG_CONFIG_HOME=$O/config XDG_CACHE_HOME=$O/cache XDG_DATA_HOME=$O/data FLATPAK_USER_DIR=$HOME/.local/share/flatpak KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
 [ $MODE = pq ] && printf 'target-trc=pq\ntarget-prim=bt.2020\n' > $O/home/.config/mpv/mpv.conf
 PORT=$((18000 + RANDOM % 900))
 python3 -m http.server $PORT --bind 127.0.0.1 --directory $T > $O/http.log 2>&1 & H=$!

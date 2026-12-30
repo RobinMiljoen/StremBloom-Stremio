@@ -1,10 +1,14 @@
 #!/bin/bash
 # Test Stremio on an invisible screen with its own settings, and change the options while a video is open.
 # Good: after each "==" line mpv gets the new settings, and the pictures show the Preferences window.
-R=$(cd "$(dirname "$0")/.." && pwd); O=$R/build/opttest; rm -rf $O; mkdir -p $O/home; cp $R/tests/hdr-page.html $O/page.html
+R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+# This test empties its own folder, so no spaces or odd characters in its path.
+case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremGlow in a folder without spaces or special characters for this test."; exit 1 ;; esac
+O=$R/build/opttest; rm -rf $O; mkdir -p $O/home; cp $R/tests/hdr-page.html $O/page.html
 ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=30 -c:v libx264 -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 $O/sdr.mkv
 sed -i "s/at(6,.*//;s/at(9,.*//;s/at(11,.*//;s/at(14,/at(24,/" $O/page.html
-export XDG_RUNTIME_DIR=$(mktemp -d /run/user/1000/sg-opt.XXXX) XDG_CONFIG_HOME=$O/c XDG_CACHE_HOME=$O/k XDG_DATA_HOME=$O/d FLATPAK_USER_DIR=$HOME/.local/share/flatpak KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+RUN=$(mktemp -d "/run/user/$(id -u)/sg-opt.XXXX") || exit 1
+export XDG_RUNTIME_DIR=$RUN XDG_CONFIG_HOME=$O/c XDG_CACHE_HOME=$O/k XDG_DATA_HOME=$O/d FLATPAK_USER_DIR=$HOME/.local/share/flatpak KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
 export PORT=$((19000 + RANDOM % 900))
 python3 -m http.server $PORT --bind 127.0.0.1 --directory $O > $O/http.log 2>&1 & H=$!
 cat > $O/in.sh <<'I'

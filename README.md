@@ -1,45 +1,86 @@
 # StremGlow
 
-Make films, series and above all anime look as good as they can on an HDR screen, inside Stremio on Linux.
+HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), and a glow that makes normal video, such as most anime, look good on an HDR screen.
 
-That means real HDR where the video has it, and a glow for video that was never made in HDR, such as most anime.
+It is a small set of changes on top of Stremio. It stays the Stremio you know, with your own account and add-ons, and it installs next to your normal Stremio.
 
-StremGlow is a small set of changes on top of the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell). It is meant to stay the Stremio you know, with your own add-ons.
-
-**Status: early test version, works on one PC** (KDE, AMD, an OLED screen with HDR on). Normal video with the glow was watched on it, a real HDR film not yet. There is no ready app to download, you build it yourself. See [the plan](docs/PLAN.md).
+> **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film, subtitles and hiding to the tray were not tested yet. There is no ready app to download: you build it yourself.
 
 **Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
 
-## What it will do
-- **HDR films and series:** shown as real HDR, inside Stremio.
-- **Normal video, such as anime:** bright parts like lights, magic and the sky may glow. Dark and middle tones stay as they are. You can turn it off and choose how strong it is. It is an effect: it cannot bring back detail that was never in the video.
+## What it does
+- **HDR films and series** go to the screen as real HDR, inside Stremio.
+- **The glow** is for video that was never made in HDR. Bright parts get brighter than normal white, dark parts stay as they are. It is an effect (inverse tone mapping): it guesses, and it cannot bring back detail that is not in the video. It switches itself off for real HDR video.
+- **Static** (small dots from compression) is taken out a little while the glow is on.
 
-## Ideas for later
-- **Syncplay:** the same glow when watching together. Syncplay can use mpv as its player, and mpv can load our shader. VLC cannot. Not tested yet.
+## What you need
+- Linux with KDE Plasma 6 on Wayland, and a screen with HDR **switched on** in the system settings. Other desktops are not tested. Without support for HDR colours, the video is shown the normal way.
+- `git`, `python3` (with `venv`), `curl` and `flatpak`.
+- About 9 GB of free space while building, and an internet connection.
+
+## Install
+1. Get the build tools, only for your own user:
+   ```bash
+   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+   flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
+   ```
+2. Get StremGlow and build it. This takes some minutes:
+   ```bash
+   git clone https://github.com/RobinMiljoen/StremGlow
+   cd StremGlow
+   scripts/get-stremio.sh
+   scripts/build.sh
+   ```
+3. Close your normal Stremio, also in the tray, and start this one:
+   ```bash
+   flatpak run --user com.stremio.Stremio.Devel
+   ```
+4. Log in. Your add-ons come with your account.
+5. For the glow: open the menu at the top right, then **Preferences**, and switch on **Glow for normal video**.
+
+## The options
+In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR.
+
+| Option | Standard | What it does |
+|---|---|---|
+| HDR | on | Off gives you the player of the normal Stremio. Needs a restart of Stremio |
+| Glow for normal video | off | The glow. Only use it on a screen with HDR on |
+| Glow strength | 360 | How bright white gets, in nits. 203 is no change. More than your screen can show has no use |
+| Clean up static | 30 | Takes out small dots. Lower it if soft details disappear, 0 is off |
+| Compare | off | A line down the middle: left without the glow, right with it |
+| Smooth skies | 0 | Against stripes in plain areas. Takes soft details away. Also works without the glow |
+
+## Remove it
+```bash
+flatpak uninstall --user --delete-data com.stremio.Stremio.Devel
+```
+Then delete the `StremGlow` folder. The build tools go with `flatpak uninstall --user` and the names from step 1. Your normal Stremio is not touched.
+
+## If something is wrong
+- **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
+- **No picture:** start it with `flatpak run --user --env=STREMGLOW_HDR=0 com.stremio.Stremio.Devel`. That uses Stremio's normal player.
+- **Videos do not load:** close your other Stremio, they share the part that loads videos.
+
+## For mpv and Syncplay
+Copy `mpv/glow.conf` and `shaders/anime-glow.glsl` to `~/.config/mpv/glow/`, then:
+```bash
+mpv --include=~/.config/mpv/glow/glow.conf video.mkv
+```
+Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the same `--include` argument.
 
 ## What is here
 | Path | What it is |
 |---|---|
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
-| `scripts/build.sh` | Builds it and installs it next to the normal Stremio, as `com.stremio.Stremio.Devel` |
-| `scripts/compare.sh` | Opens our Stremio with a line down the middle: left normal, right with the glow |
-| `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR, and the glow |
-| `shaders/anime-glow.glsl` | The glow for normal video, first version |
-| `mpv/glow.conf` | The glow for mpv itself, also for Syncplay |
-| `scripts/test-sky.py`, `scripts/test-edges.py` | Measure static in skies and around edges, and sharpness of lines, with the glow |
-| `scripts/test-colours.py` | Checks that colours next to each other do not mix in the glow |
-| `tests/options.sh` | Changes the options while a video is open, on an invisible KDE screen |
-| `tests/hdr-layer.sh` | Plays test clips in our Stremio on an invisible KDE screen |
-| `scripts/test-glow.py` | Measures the glow, without opening a window |
-
-## Build it
-```bash
-scripts/get-stremio.sh
-scripts/build.sh
-flatpak run --user com.stremio.Stremio.Devel
-```
-The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. The options are in Stremio's own Preferences (the menu at the top right, or Ctrl+comma), under "Picture (StremGlow)": HDR, the glow for normal video and its strength, cleaning up static, a line down the middle to compare, and smoothing skies (that one also works without the glow, 0 is off). Only use the glow on a screen with HDR on. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
+| `scripts/build.sh` | Builds it and installs it as `com.stremio.Stremio.Devel` |
+| `scripts/compare.sh` | Opens it with the glow and the line down the middle |
+| `patches/` | Our changes to Stremio and its mpv |
+| `shaders/anime-glow.glsl` | The glow |
+| `mpv/glow.conf` | The glow for mpv itself |
+| `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
+| `tests/*.sh` | Try the built app on an invisible KDE screen |
+| `docs/PLAN.md` | What was done, measured and is still open |
 
 ## When Stremio gets an update
 1. Put the new version and its commit in `stremio-version.txt`.

@@ -2,7 +2,7 @@
 
 1. **Done 2026-12-30. Build the normal Stremio ourselves**, with no changes, next to the installed one. This shows that building works.
 2. **Done 2026-12-30, also seen on a real HDR screen. Real HDR.** Give the video its own layer under the page and mark it as HDR. Test the buttons, subtitles, resizing and full screen on KDE.
-3. **The glow for normal video.** Put `shaders/anime-glow.glsl` in the player, with a switch and a strength. Try it on real anime.
+3. **Done 2026-12-30. The glow for normal video**, in the player, with options. Tried on real anime.
 4. **Updates.** Check for a new Stremio version and say if our changes still fit.
 5. **Syncplay.** Try the glow with mpv as the player, so watching together looks the same.
 6. **Later:** offer the HDR part to Stremio itself. A Windows version only if it is needed: Stremio's Windows app already has HDR settings.
@@ -14,7 +14,7 @@ HDR in Stremio, on an invisible KDE screen (KWin 6.8.4, same card): the original
 
 Glow in Stremio, built 2026-12-30: off unless switched on in Stremio's Preferences (`STREMGLOW_GLOW` does the same, for `scripts/compare.sh`). On the invisible screen it switches on for normal video and off for real HDR video, also when the second video is of the other kind. `scripts/compare.sh` shows both halves. Still to do: only on a screen that has HDR on.
 
-Static: compression leaves specks around edges. The glow used to lift every dot by itself, which made them stand out. Now it follows the average of the 5 by 5 dots around it that look alike, and also takes out dots that differ only a little in colour (comparing brightness alone made equally bright colours mix, `scripts/test-colours.py`). In screenshots of Mushoku Tensei, specks near clouds went from 177 (first glow) to 27, the original has 65. Drawn lines stay as sharp. The cleaning also works in dark parts, which get no glow.
+Static: compression leaves specks around edges. The glow used to lift every dot by itself, which made them stand out. Now it follows the average of the 5 by 5 dots around it that look alike, and also takes out dots that differ only a little in colour (comparing brightness alone made equally bright colours mix, `scripts/test-colours.py`). In screenshots of Mushoku Tensei, specks near clouds went from 177 (first glow) to 27, the original has 65. Drawn lines stay as sharp. The cleaning also works in dark parts, which get no glow. The standard is light on purpose, to stay close to the original: static 30, skies 0. Smoothing skies took away the softest lines and hardly any static (`scripts/test-soft-lines.py`).
 
 Seen on a real OLED with HDR on (KDE, AMD), 2026-12-30: the video arrives as BT.2020 with PQ, and in the half-and-half view the glow side is clearly brighter, less gray and shows more detail in snow.
 
@@ -23,5 +23,4 @@ Speed, 2026-12-30: 175 frames per second at 4K with glow, cleaning and smoothing
 ## Not known yet
 - How a real HDR film looks: only normal video with the glow was watched so far.
 - Subtitles, long videos, hiding to the tray and other graphics cards with the new layer.
-- How the glow looks on real anime. White scenes and flashes may be too bright.
 - What it does to white subtitles.

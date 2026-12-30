@@ -24,7 +24,7 @@
 //!TYPE float
 //!MINIMUM 0.0
 //!MAXIMUM 0.1
-0.012
+0.0072
 
 //!HOOK OUTPUT
 //!BIND HOOKED

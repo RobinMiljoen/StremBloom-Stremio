@@ -18,6 +18,7 @@ if [ ! -x build/hostvenv/bin/python ]; then
     build/hostvenv/bin/pip --quiet install aiohttp toml
 fi
 cd "$dir"
+cp "$root/shaders/anime-glow.glsl" data/
 "$root/build/hostvenv/bin/python" "$generator" Cargo.lock -o flatpak/cargo-sources.json 2> "$root/build/cargo-sources.log"
 
 version=$(sed -n '/package.metadata.server/,$p' Cargo.toml | grep -m1 '^version' | cut -d'"' -f2)

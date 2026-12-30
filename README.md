@@ -23,7 +23,8 @@ StremGlow is a small set of changes on top of the official [Stremio for Linux](h
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
 | `scripts/build.sh` | Builds it and installs it next to the normal Stremio, as `com.stremio.Stremio.Devel` |
-| `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR |
+| `scripts/compare.sh` | Opens our Stremio with a line down the middle: left normal, right with the glow |
+| `patches/` | Our changes to Stremio. 0001: the video on its own layer, for HDR, and the glow |
 | `shaders/anime-glow.glsl` | The glow for normal video, first version |
 | `mpv/glow.conf` | The glow for mpv itself, also for Syncplay |
 | `tests/hdr-layer.sh` | Plays test clips in our Stremio on an invisible KDE screen |
@@ -35,7 +36,7 @@ scripts/get-stremio.sh
 scripts/build.sh
 flatpak run --user com.stremio.Stremio.Devel
 ```
-The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. Start it with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
+The tools it needs, and how to remove everything, are at the top of `scripts/build.sh`. Start it with `--env=STREMGLOW_GLOW=360` for the anime glow (white goes up to 360 nits, only use it on a screen with HDR on), or with `--env=STREMGLOW_HDR=0` to get Stremio's normal player back.
 
 ## When Stremio gets an update
 1. Put the new version and its commit in `stremio-version.txt`.

@@ -12,6 +12,13 @@
 //!MAXIMUM 0.95
 0.5
 
+//!PARAM split
+//!DESC 1 = to compare: the left half stays normal, with a line in the middle
+//!TYPE float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+0.0
+
 //!HOOK OUTPUT
 //!BIND HOOKED
 //!DESC StremGlow: let the bright parts of normal (SDR) video glow
@@ -33,6 +40,13 @@ vec3 nits_to_pq(vec3 n) {
 
 vec4 hook() {
     vec4 color = HOOKED_tex(HOOKED_pos);
+    if (split > 0.5) {
+        float x = HOOKED_pos.x - 0.5;
+        if (abs(x) < 1.5 * HOOKED_pt.x)
+            return vec4(0.0, 0.0, 0.0, 1.0);
+        if (x < 0.0)
+            return color;
+    }
     vec3 nits = pq_to_nits(color.rgb);
     float level = max(nits.r, max(nits.g, nits.b)) / WHITE;
     if (level <= start)

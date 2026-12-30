@@ -12,6 +12,8 @@ The glow, on an AMD RX 7700 XT with `scripts/test-glow.py`: tones up to half of 
 
 HDR in Stremio, on an invisible KDE screen (KWin 6.8.4, same card): the original draws HDR video in its window as normal video. With patch 0001 the video has its own layer and mpv describes it to KDE as BT.2020 with PQ, when told to (that screen itself has no HDR). Buttons over the video, full screen and back, a second video, closing, and the normal player with `STREMGLOW_HDR=0` all work. Hardware decoding stays on.
 
+Glow in Stremio, built 2026-12-30: off unless `STREMGLOW_GLOW` is set. On the invisible screen it switches on for normal video and off for real HDR video, also when the second video is of the other kind. `scripts/compare.sh` shows both halves. Still to do: a switch and the strength inside Stremio, and only on a screen that has HDR on.
+
 ## Not known yet
 - How real HDR looks, and if mpv picks HDR by itself on a screen that has it on.
 - Subtitles, long videos, hiding to the tray and other graphics cards with the new layer.

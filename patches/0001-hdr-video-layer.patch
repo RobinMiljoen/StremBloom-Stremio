@@ -23,10 +23,18 @@ index 8e80d22..62d8783 100644
  ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
  ksni = "0.3.6"
 diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
-index 4b27287..b06bc4e 100644
+index 4b27287..5132980 100644
 --- a/flatpak/com.stremio.Stremio.Devel.json
 +++ b/flatpak/com.stremio.Stremio.Devel.json
-@@ -126,8 +126,12 @@
+@@ -69,6 +69,7 @@
+             "post-install": [
+                 "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
+                 "install -Dm644 server.js -t /app/libexec/stremio",
++                "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
+                 "install -Dm755 data/stremio.sh /app/bin/stremio",
+                 "mkdir -p /app/etc/fonts",
+                 "sh data/fonts-conf.sh > /app/etc/fonts/stremio.conf",
+@@ -126,8 +127,12 @@
                      "sources": [
                          {
                              "type": "archive",
@@ -41,7 +49,7 @@ index 4b27287..b06bc4e 100644
                          }
                      ],
                      "modules": [
-@@ -157,7 +161,7 @@
+@@ -157,7 +162,7 @@
                                  {
                                      "type": "git",
                                      "url": "https://github.com/haasn/libplacebo.git",
@@ -679,11 +687,20 @@ index cbf5ed6..95cb51b 100644
      padding: 0;
      box-shadow: none;
 diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
-index 93364c6..4823053 100644
+index 93364c6..419156d 100644
 --- a/src/app/video/imp.rs
 +++ b/src/app/video/imp.rs
-@@ -16,7 +16,10 @@ use shellexpand::tilde;
- use std::{cell::RefCell, env, os::raw::c_void, sync::OnceLock};
+@@ -13,10 +13,18 @@ use libmpv2::{
+     render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType},
+ };
+ use shellexpand::tilde;
+-use std::{cell::RefCell, env, os::raw::c_void, sync::OnceLock};
++use std::{
++    cell::{Cell, RefCell},
++    env,
++    os::raw::c_void,
++    sync::OnceLock,
++};
  use tracing::{error, warn};
  
 -use crate::{app::config::APP_ID, spawn_local};
@@ -694,17 +711,26 @@ index 93364c6..4823053 100644
  
  fn get_proc_address(_context: &GLContext, name: &str) -> *mut c_void {
      epoxy::get_proc_addr(name) as _
-@@ -32,6 +35,9 @@ enum EventCallback {
+@@ -27,11 +35,18 @@ enum EventCallback {
+     Events,
+ }
+ 
++const GLOW_SHADER: &str = "/app/share/stremio/anime-glow.glsl";
++
+ #[derive(Properties)]
+ #[properties(wrapper_type = super::Video)]
  pub struct Video {
      mpv: RefCell<Mpv>,
      render_context: RefCell<Option<RenderContext>>,
 +    /// The video's own layer, for HDR. None: the video is drawn in the window, as SDR.
 +    /// After `mpv`, which draws on it and so has to go first.
 +    layer: RefCell<Option<Layer>>,
++    /// Whether the glow for normal video is on now.
++    glowing: Cell<bool>,
  }
  
  impl Default for Video {
-@@ -53,13 +59,22 @@ impl Default for Video {
+@@ -53,13 +68,22 @@ impl Default for Video {
          let mpv_config_location = settings.string("mpv-config-location");
          let config_path = tilde(&mpv_config_location).to_string();
  
@@ -729,11 +755,12 @@ index 93364c6..4823053 100644
              init.set_property("video-sync", "audio")?;
              // Enable zero-copy hardware decoding by default. mpv otherwise
              // defaults to software decoding, and the web UI only ever asks for
-@@ -79,11 +94,52 @@ impl Default for Video {
+@@ -79,11 +103,82 @@ impl Default for Video {
          Self {
              mpv: RefCell::new(mpv),
              render_context: Default::default(),
 +            layer: RefCell::new(layer),
++            glowing: Cell::new(false),
          }
      }
  }
@@ -779,10 +806,47 @@ index 93364c6..4823053 100644
 +        surface.queue_render();
 +    }
 +
++    /// STREMGLOW_GLOW=360 lets white in normal video go up to 360 nits, real HDR video stays as it is.
++    /// Only for a screen with HDR on. STREMGLOW_SPLIT=1 keeps the left half normal, to compare.
++    fn update_glow(&self) {
++        let Ok(peak) = env::var("STREMGLOW_GLOW") else {
++            return;
++        };
++        // No video yet.
++        let Ok(gamma) = self.mpv.borrow().get_property::<String>("video-params/gamma") else {
++            return;
++        };
++
++        let glow = self.layer.borrow().is_some() && gamma != "pq" && gamma != "hlg";
++        if self.glowing.replace(glow) == glow {
++            return;
++        }
++
++        if glow {
++            let split = u8::from(env::var("STREMGLOW_SPLIT").is_ok_and(|value| value == "1"));
++            self.set_property("glsl-shader-opts", format!("peak={peak},split={split}").as_str());
++        }
++        let (trc, prim, shader) = match glow {
++            true => ("pq", "bt.2020", GLOW_SHADER),
++            false => ("auto", "auto", ""),
++        };
++        self.set_property("target-trc", trc);
++        self.set_property("target-prim", prim);
++        self.set_property("glsl-shaders", shader);
++    }
++
      fn on_event<T: Fn(Event)>(&self, callback: T) {
          while let Some(result) = self.mpv.borrow().wait_event(0.0) {
              match result {
-@@ -215,11 +271,22 @@ impl WidgetImpl for Video {
+@@ -176,6 +271,7 @@ impl WidgetImpl for Video {
+                             }
+                             EventCallback::Events => {
+                                 video.on_event(|event| match event {
++                                    Event::VideoReconfig => video.update_glow(),
+                                     Event::StartFile => {
+                                         object.emit_by_name::<()>("playback-started", &[]);
+                                     }
+@@ -215,11 +311,22 @@ impl WidgetImpl for Video {
                  }
              ));
  
@@ -805,7 +869,7 @@ index 93364c6..4823053 100644
              let mut render_params = vec![
                  RenderParam::ApiType(RenderParamApiType::OpenGl),
                  RenderParam::InitParams(OpenGLInitParams {
-@@ -258,10 +325,35 @@ impl WidgetImpl for Video {
+@@ -258,10 +365,35 @@ impl WidgetImpl for Video {
  
          self.parent_unrealize();
      }

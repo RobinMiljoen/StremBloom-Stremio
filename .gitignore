@@ -1,1 +1,39 @@
+# Everything that is downloaded, built or tested, with its logs and screenshots
 build/
+.flatpak-builder/
+
+# Logs: can hold IP addresses, links and what was watched
+*.log
+*.out
+hdr-check.txt
+
+# Stremio's own data: login, add-ons, settings, cache
+.stremio-server/
+server-settings.json
+localstorage*
+*.sqlite*
+keyfile
+
+# Keys and passwords
+.env*
+*.key
+*.pem
+
+# Pictures, video and torrents
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.mkv
+*.mp4
+*.torrent
+
+# Own notes and editor files
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.vscode/
+.idea/
+*.swp
+*~
+__pycache__/

@@ -4,7 +4,7 @@
 # Good: after each "==" line mpv gets the new settings, and the pictures show the Preferences window.
 R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 # This test empties its own folder, so no spaces or odd characters in its path.
-case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremGlow in a folder without spaces or special characters for this test."; exit 1 ;; esac
+case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremBloom in a folder without spaces or special characters for this test."; exit 1 ;; esac
 O=$R/build/opttest; rm -rf $O; mkdir -p $O/home; cp $R/tests/hdr-page.html $O/page.html
 ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=30 -c:v libx264 -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 $O/sdr.mkv
 sed -i "s/at(6,.*//;s/at(9,.*//;s/at(11,.*//;s/at(14,/at(24,/" $O/page.html

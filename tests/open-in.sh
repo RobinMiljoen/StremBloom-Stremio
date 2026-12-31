@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# "Open in Kinomate", the whole way on an invisible screen: right-clicks a source of a free film in Stremio's own page,
-# clicks our item, and looks if Kinomate opens that film in a private room. Not logged in. Look at the pictures too.
-# It has its own Flatpak folder, network and settings: your own StremGlow and Kinomate are not touched and may be open.
+# "Open in SyncBloom", the whole way on an invisible screen: right-clicks a source of a free film in Stremio's own page,
+# clicks our item, and looks if SyncBloom opens that film in a private room. Not logged in. Look at the pictures too.
+# It has its own Flatpak folder, network and settings: your own StremBloom and SyncBloom are not touched and may be open.
 # Needs scripts/build.sh first, KDE, Xwayland, libXtst, pasta, mpv, and the GNOME 50 runtime for the whole system.
-# Use: tests/open-in.sh <Kinomate's folder> <folder for pictures>
+# Use: tests/open-in.sh <SyncBloom's folder> <folder for pictures>
+#      WORD=kinomate tests/open-in.sh ...   as if the other app is still Kinomate 0.7, its old name
 set -euo pipefail
 cd "$(dirname "$0")/.."
-KINOMATE=$(realpath "${1:?the folder of Kinomate}"); mkdir -p "${2:?folder for pictures}"
-export KINOMATE SHOTS T ID=io.github.robinmiljoen.StremGlow; SHOTS=$(realpath "$2"); T=$(mktemp -d)
+SYNCBLOOM=$(realpath "${1:?the folder of SyncBloom}"); mkdir -p "${2:?folder for pictures}"
+export WORD=${WORD:-syncbloom}; export SYNCBLOOM SHOTS T ID=io.github.robinmiljoen.StremGlow; SHOTS=$(realpath "$2"); T=$(mktemp -d)
 run=$(mktemp -d "/run/user/$(id -u)/sg-open.XXXX")
 clean() {
     for p in /proc/[0-9]*; do
@@ -22,14 +23,14 @@ export FLATPAK_USER_DIR=$T/flatpak
 flatpak remote-add --user --no-gpg-verify build "$PWD/build/repo"
 flatpak install --user --noninteractive build $ID > /dev/null
 mkdir -p "$T/home/.config" "$T/c" "$T/d/applications" "$T/kino/.config"
-printf '[server_data]\nhost = 127.0.0.1\nport = 18997\n[client_settings]\nname = tester\nroom = room\nforceguiprompt = False\nplayerpath = /usr/bin/mpv\n[general]\nlanguage = en\ncheckforupdatesautomatically = False\n' > "$T/kino/.config/kinomate.ini"
-cat > "$T/kinomate" <<'K'
+printf '[server_data]\nhost = 127.0.0.1\nport = 18997\n[client_settings]\nname = tester\nroom = room\nforceguiprompt = False\nplayerpath = /usr/bin/mpv\n[general]\nlanguage = en\ncheckforupdatesautomatically = False\n' > "$T/kino/.config/syncbloom.ini"
+cat > "$T/syncbloom" <<'K'
 #!/bin/bash
 printf '%s\n' "$@" >> "$T/asked"
-exec env DISPLAY=:88 HOME="$T/kino" XDG_CONFIG_HOME="$T/kino/.config" QT_QPA_PLATFORM=xcb python3 "$KINOMATE/syncplayClient.py" "$@" >> "$T/kinomate.log" 2>&1
+exec env DISPLAY=:88 HOME="$T/kino" XDG_CONFIG_HOME="$T/kino/.config" QT_QPA_PLATFORM=xcb python3 "$SYNCBLOOM/syncplayClient.py" "$@" >> "$T/syncbloom.log" 2>&1
 K
-chmod +x "$T/kinomate"
-printf '[Desktop Entry]\nType=Application\nName=Kinomate\nExec=%s %%u\nMimeType=x-scheme-handler/kinomate;\n' "$T/kinomate" > "$T/d/applications/kinomate.desktop"
+chmod +x "$T/syncbloom"
+printf '[Desktop Entry]\nType=Application\nName=SyncBloom\nExec=%s %%u\nMimeType=x-scheme-handler/%s;\n' "$T/syncbloom" "$WORD" > "$T/d/applications/syncbloom.desktop"
 update-desktop-database "$T/d/applications"
 cat > "$T/x.py" <<'P'
 import ctypes as c, sys, time
@@ -44,8 +45,8 @@ cat > "$T/in.sh" <<'I'
 export DISPLAY=:88
 Xwayland :88 -geometry 1280x800 -ac > /dev/null 2>&1 &
 for _ in {1..20}; do [ -S /tmp/.X11-unix/X88 ] && break; sleep 0.3; done
-python3 "$KINOMATE/syncplayServer.py" --port 18997 --ipv4-only > /dev/null 2>&1 &
-(sleep 3; exec python3 "$KINOMATE/tests/friend.py" 18997 room "$T/friend.log" friend < <(sleep 90)) > "$T/friend.out" 2>&1 &
+python3 "$SYNCBLOOM/syncplayServer.py" --port 18997 --ipv4-only > /dev/null 2>&1 &
+(sleep 3; exec python3 "$SYNCBLOOM/tests/friend.py" 18997 room "$T/friend.log" friend < <(sleep 90)) > "$T/friend.out" 2>&1 &
 flatpak run --user --nosocket=wayland --socket=x11 --env=GDK_BACKEND=x11 --env=RUST_LOG=warn --env=HOME="$T/home" --filesystem="$T" --command=sh "$ID" \
     -c "export XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/data GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:11470/proxy/d=https%3A%2F%2Fweb.stremio.com/#/detail/movie/tt0063350/tt0063350'" > "$T/app.log" 2>&1 &
 shot() { DISPLAY='' spectacle -b -n -f -o "$SHOTS/$1.png" 2>/dev/null; }
@@ -55,12 +56,12 @@ python3 "$T/x.py" ${ITEM:-900 525} 1
 for _ in {1..20}; do [ -s "$T/asked" ] && break; sleep 0.5; done
 sleep 14; shot 3-start; python3 "$T/x.py" ${JOIN:-165 168} 1
 for _ in {1..30}; do grep -q '"tester": {.*"file": {"name"' "$T/friend.log" && break; sleep 1; done
-sleep 3; shot 4-kinomate
+sleep 3; shot 4-syncbloom
 I
 XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
     timeout -k 2 85 pasta --config-net -t none -u none -T none -U none -q -- dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgo --exit-with-session "bash $T/in.sh" 2> "$T/screen.log" || true
 sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|Failed|Refused|TypeError' | sort | uniq -c | cut -c1-220 | head -10 || true
-if [ "$(grep -cE '^kinomate://play\?link=http%3A%2F%2F127\.0\.0\.1%3A11470%2F[0-9a-f]{40}%2F[0-9]+' "$T/asked")" = 1 ]; then echo "ok    Linux started Kinomate with the link"; else echo "WRONG no link"; cat "$T/asked"; exit 1; fi
+if [ "$(grep -cE '^'"$WORD"'://play\?link=http%3A%2F%2F127\.0\.0\.1%3A11470%2F[0-9a-f]{40}%2F[0-9]+' "$T/asked")" = 1 ]; then echo "ok    Linux started SyncBloom with the link"; else echo "WRONG no link"; cat "$T/asked"; exit 1; fi
 link=$(grep -oE '[0-9a-f]{40}%2F[0-9]+' "$T/asked" | head -1 | sed 's/%2F/\//')
-if grep '"tester": {.*"file": {' "$T/friend.log" | grep -q "11470/$link"; then echo "ok    a friend in the room sees that Kinomate opened it"; else echo "WRONG Kinomate did not open it"; for f in friend.log friend.out kinomate.log; do echo "$f:"; tail -n 6 "$T/$f" | cut -c1-400; done; exit 1; fi
-if grep -q Traceback "$T/kinomate.log"; then echo "WRONG"; cat "$T/kinomate.log"; exit 1; fi
+if grep '"tester": {.*"file": {' "$T/friend.log" | grep -q "11470/$link"; then echo "ok    a friend in the room sees that SyncBloom opened it"; else echo "WRONG SyncBloom did not open it"; for f in friend.log friend.out syncbloom.log; do echo "$f:"; tail -n 6 "$T/$f" | cut -c1-400; done; exit 1; fi
+if grep -q Traceback "$T/syncbloom.log"; then echo "WRONG"; cat "$T/syncbloom.log"; exit 1; fi

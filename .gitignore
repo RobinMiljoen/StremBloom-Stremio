@@ -15,6 +15,7 @@ localstorage*
 *.sqlite*
 *.db
 library.json
+syncbloom.ini*
 kinomate.ini*
 syncplay.ini*
 keyfile

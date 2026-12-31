@@ -1,4 +1,4 @@
-# StremGlow
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="icon/title-dark.png"><img src="icon/title-light.png" width="430" alt="StremBloom"></picture></h1>
 
 HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), and a glow that makes normal video, such as most anime, look good on an HDR screen.
 
@@ -6,14 +6,14 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 
 > **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film and hiding to the tray were not tested yet.
 
-**Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs.
+**Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs. Our icon is their logo in other colours, to show what StremBloom is built on.
 
 ## What it does
 - **HDR films and series** go to the screen as real HDR, inside Stremio.
 - **The glow** is for video that was never made in HDR. Bright parts get brighter than normal white, dark parts stay as they are. It is an effect (inverse tone mapping): it guesses, and it cannot bring back detail that is not in the video. It switches itself off for real HDR video.
 - **Static** (small dots from compression) is taken out a little while the glow is on.
 
-- **Open in Kinomate:** right-click a source to watch it together with friends in [Kinomate](https://github.com/RobinMiljoen/Kinomate). Only there if Kinomate is on your PC, in a version that can do this.
+- **Open in SyncBloom:** right-click a source to watch it together with friends in [SyncBloom](https://github.com/RobinMiljoen/SyncBloom-Syncplay). Only there if SyncBloom is on your PC, in a version that can do this.
 
 ## What you need
 - Linux with KDE Plasma 6 on Wayland, and a screen with HDR **switched on** in the system settings. Other desktops are not tested. Without support for HDR colours, the video is shown the normal way.
@@ -23,15 +23,15 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 ## Install
 1. Open a terminal and type:
    ```bash
-   flatpak install --user https://robinmiljoen.github.io/StremGlow/StremGlow.flatpakref
+   flatpak install --user https://robinmiljoen.github.io/StremBloom-Stremio/StremBloom.flatpakref
    ```
-2. Or download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremGlow/releases/latest) and type `flatpak install --user ./StremGlow-*.flatpak` in the folder with that file.
-3. Close your normal Stremio, also in the tray, and start **StremGlow** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
+2. Or download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremBloom-Stremio/releases/latest) and type `flatpak install --user ./StremBloom-*.flatpak` in the folder with that file.
+3. Close your normal Stremio, also in the tray, and start **StremBloom** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
 4. Log in. Your add-ons come with your account.
-5. For the glow: click the gear, then **HDR and glow** under StremGlow, and switch on **Glow for normal video**. Or press **Ctrl+G**. Everything is also in the menu with the three lines, in the title bar.
+5. For the glow: click the gear, then **HDR and glow** under StremBloom, and switch on **Glow for normal video**. Or press **Ctrl+G**. Everything is also in the menu with the three lines, in the title bar.
 6. To see the difference: **Compare** in the same menu, or **Ctrl+Shift+G**, also in full screen. Left is the normal picture, right the glow.
 
-**Update:** when there is a new version, a blue button **Update StremGlow** appears in the title bar when you open StremGlow. Nothing installs without your click. To know this, StremGlow reads one small file with the newest version number from our page on GitHub each time it opens. It sends nothing about you, but GitHub sees your internet address, like with any website. Discover and `flatpak update` can do it too. Your login and settings stay. Do you have 0.1.0 or 0.2.0? Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install it again, those could not update yet.
+**Update:** when there is a new version, a blue button **Update StremBloom** appears in the title bar when you open StremBloom. Nothing installs without your click. To know this, StremBloom reads one small file with the newest version number from our page on GitHub each time it opens. It sends nothing about you, but GitHub sees your internet address, like with any website. Discover and `flatpak update` can do it too. Your login and settings stay. **Do you have StremGlow,** the old name? That one can't find new versions any more. Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install StremBloom: you stay logged in. The commands still say StremGlow, because your login belongs to that hidden name.
 
 ## The options
 Click the gear, then **HDR and glow**. Or the three lines in the title bar, then Preferences. They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.
@@ -53,7 +53,7 @@ Your normal Stremio is not touched.
 
 ## If something is wrong
 - **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
-- **No picture:** start it with `flatpak run --user --env=STREMGLOW_HDR=0 io.github.robinmiljoen.StremGlow`. That uses Stremio's normal player.
+- **No picture:** start it with `flatpak run --user --env=STREMBLOOM_HDR=0 io.github.robinmiljoen.StremGlow`. That uses Stremio's normal player.
 - **You want to share a log:** read it first. A log made with `RUST_LOG` can hold links you watched and IP addresses. Without it, almost nothing is logged.
 - **Videos do not load:** close your other Stremio, they share the part that loads videos.
 
@@ -72,14 +72,15 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `scripts/build.sh` | Builds it and installs it as `io.github.robinmiljoen.StremGlow` |
 | `scripts/bundle.sh` | Puts the build in one file |
 | `scripts/site.sh` | Signs it, and makes the page where updates come from |
-| `stremglow.gpg` | The public half of the key that updates are signed with |
+| `strembloom.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in Kinomate |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version" |
+| `icon/` | Stremio's logo, the same one in our colours, and the title above (`scripts/make-title.py`) |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
-| `tests/open-in.sh` | Really clicks Open in Kinomate, and looks if Kinomate opens the video |
+| `tests/open-in.sh` | Really clicks Open in SyncBloom, and looks if SyncBloom opens the video |
 | `tests/player.sh` | Plays a clip in Stremio's own page and player |
 | `tests/update.sh` | Does a real update with the button |
 | `tests/settings.sh` | Clicks our item in Stremio's settings and opens What's new |
@@ -87,7 +88,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
 | `.github/workflows/release.yml` | Builds, signs, tests and makes the release and the update |
 | `.github/workflows/new-stremio.yml` | Looks every Monday for a new Stremio and opens an issue |
-| `VERSION`, `CHANGELOG.md` | The number of StremGlow itself, and what is new |
+| `VERSION`, `CHANGELOG.md` | The number of StremBloom itself, and what is new |
 | `docs/PLAN.md` | What was done, measured and is still open |
 
 ## Build it yourself
@@ -95,8 +96,8 @@ Needs `git`, `python3` (with `venv`) and about 9 GB of free space.
 ```bash
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50 org.gnome.Platform//50 org.freedesktop.Sdk.Extension.rust-stable//25.08 org.freedesktop.Platform.codecs-extra//25.08-extra
-git clone https://github.com/RobinMiljoen/StremGlow
-cd StremGlow
+git clone https://github.com/RobinMiljoen/StremBloom-Stremio
+cd StremBloom
 scripts/get-stremio.sh
 scripts/build.sh
 ```
@@ -114,6 +115,6 @@ Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and
 The changes in this project were written with AI (Claude). They build on the work of Stremio, Stremio Turbo and mpv. Every project we used or learned from is in [NOTICE.md](NOTICE.md).
 
 ## Licence
-StremGlow is free. Use it, copy it and change it as you like. Please don't sell it. (That is a request, not an extra rule: the licence below is what counts.)
+StremBloom is free. Use it, copy it and change it as you like. Please don't sell it. (That is a request, not an extra rule: the licence below is what counts.)
 
 [GPL-3.0](LICENSE), the same as Stremio for Linux.

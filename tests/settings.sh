@@ -2,7 +2,7 @@
 # Our item in Stremio's own settings menu, and What's new, on an invisible screen: opens the settings page,
 # clicks "HDR and glow", closes our window, and opens What's new from the title bar. Look at the pictures.
 # Then the same menu as someone who is logged in gets it (settings-page.html), which must open Preferences too.
-# It has its own Flatpak folder, your own StremGlow is not touched. Close StremGlow first (they share a port).
+# It has its own Flatpak folder, your own StremBloom is not touched. Close StremBloom first (they share a port).
 # Needs scripts/build.sh first, KDE, Xwayland and libXtst, and the GNOME 50 runtime for the whole system.
 # Use: tests/settings.sh folder
 set -euo pipefail
@@ -63,4 +63,4 @@ I
 XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
     timeout -k 2 55 dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgs --exit-with-session "bash $T/in.sh" 2> /dev/null || true
 if grep -q '/result?ok' "$T/web.log"; then echo "ok    logged in: one item, above Preferences"; else echo "WRONG logged in: the item is not there"; fi
-sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|stremglow-changelog|preferences' | sort | uniq -c | cut -c1-220 | head -10 || true
+sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|strembloom-changelog|preferences' | sort | uniq -c | cut -c1-220 | head -10 || true

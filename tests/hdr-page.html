@@ -1,8 +1,8 @@
-<!doctype html><meta charset=utf-8><title>StremGlow test</title>
+<!doctype html><meta charset=utf-8><title>StremBloom test</title>
 <style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}
 #b{position:absolute;left:0;right:0;bottom:0;height:90px;background:#00000099;color:#fff;font:28px sans-serif;padding:20px}
 #w{position:absolute;right:20px;top:20px;width:120px;height:120px;background:#fff}</style>
-<div id=w></div><div id=b>StremGlow test: buttons over the video</div>
+<div id=w></div><div id=b>StremBloom test: buttons over the video</div>
 <script>
 const b=document.getElementById('b');
 const send=(...a)=>window.ipc.postMessage(JSON.stringify({type:6,args:a}));

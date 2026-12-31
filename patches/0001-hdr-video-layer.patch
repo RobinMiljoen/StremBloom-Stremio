@@ -72,28 +72,28 @@ index 319a37a..11b637f 100644
 +        </key>
      </schema>
  </schemalist>
-diff --git a/data/stremglow.metainfo.xml b/data/stremglow.metainfo.xml
+diff --git a/data/strembloom.metainfo.xml b/data/strembloom.metainfo.xml
 new file mode 100644
 index 0000000..1d38f66
 --- /dev/null
-+++ b/data/stremglow.metainfo.xml
++++ b/data/strembloom.metainfo.xml
 @@ -0,0 +1,19 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<component type="desktop-application">
 +    <id>io.github.robinmiljoen.StremGlow</id>
-+    <name>StremGlow</name>
++    <name>StremBloom</name>
 +    <summary>Stremio with HDR and a glow for normal video</summary>
 +    <metadata_license>CC0-1.0</metadata_license>
 +    <project_license>GPL-3.0-only</project_license>
 +    <description>
-+        <p>StremGlow is Stremio for Linux with real HDR, and a glow that makes normal video look good on an HDR screen.</p>
++        <p>StremBloom is Stremio for Linux with real HDR, and a glow that makes normal video look good on an HDR screen.</p>
 +        <p>It is not made by Stremio and not connected to them.</p>
 +    </description>
 +    <developer id="io.github.robinmiljoen">
 +        <name>RobinMiljoen</name>
 +    </developer>
-+    <url type="homepage">https://github.com/RobinMiljoen/StremGlow</url>
-+    <url type="bugtracker">https://github.com/RobinMiljoen/StremGlow/issues</url>
++    <url type="homepage">https://github.com/RobinMiljoen/StremBloom-Stremio</url>
++    <url type="bugtracker">https://github.com/RobinMiljoen/StremBloom-Stremio/issues</url>
 +    <launchable type="desktop-id">io.github.robinmiljoen.StremGlow.desktop</launchable>
 +    <content_rating type="oars-1.1"/>
 +</component>
@@ -106,7 +106,7 @@ index 381a0e2..3c22ed5 100644
  fi
  
 +# Stremio's streaming server is not ours to hand out. Get it from Stremio itself at the first start,
-+# and only use the exact file StremGlow was tested with.
++# and only use the exact file StremBloom was tested with.
 +read -r url sum < /app/share/stremio/stremio-server.txt
 +dir=$XDG_DATA_HOME/stremio-server
 +export SERVER_PATH=$dir/$sum.js
@@ -118,9 +118,9 @@ index 381a0e2..3c22ed5 100644
 +        mv -f "$part" "$SERVER_PATH"
 +    else
 +        rm -f "$part"
-+        message="The part that loads videos could not be downloaded from Stremio. Check the internet connection and start StremGlow again."
++        message="The part that loads videos could not be downloaded from Stremio. Check the internet connection and start StremBloom again."
 +        echo "$message" >&2
-+        notify-send --app-name=StremGlow StremGlow "$message"
++        notify-send --app-name=StremBloom StremBloom "$message"
 +    fi
 +fi
 +
@@ -181,10 +181,10 @@ index 4b27287..b75da0d 100644
 -                "sed -i -e 's/com.stremio.Stremio/com.stremio.Stremio.Devel/g' /app/share/metainfo/com.stremio.Stremio.Devel.metainfo.xml",
 -                "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/com.stremio.Stremio.Devel.service",
 -                "sed -i -e 's/com.stremio.Stremio/com.stremio.Stremio.Devel/g' /app/share/dbus-1/services/com.stremio.Stremio.Devel.service",
-+                "install -Dm644 data/icons/com.stremio.Stremio.Devel.svg /app/share/icons/hicolor/scalable/apps/io.github.robinmiljoen.StremGlow.svg",
++                "install -Dm644 data/strembloom.svg /app/share/icons/hicolor/scalable/apps/io.github.robinmiljoen.StremGlow.svg",
 +                "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
-+                "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremGlow/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
-+                "install -Dm644 data/stremglow.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
++                "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremBloom/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
++                "install -Dm644 data/strembloom.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
 +                "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
 +                "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
                  "install -Dm644 target/schemas/gschemas.compiled -t /app/share/glib-2.0/schemas/",
@@ -927,7 +927,7 @@ index 59cf85d..8d66b9d 100644
  
 +                <child>
 +                    <object class="AdwPreferencesGroup">
-+                        <property name="title" translatable="yes">Picture (StremGlow)</property>
++                        <property name="title" translatable="yes">Picture (StremBloom)</property>
 +                        <property name="description" translatable="yes">HDR has to be on for your screen too, in the system settings.</property>
 +
 +                        <child>
@@ -1075,7 +1075,7 @@ index cbf5ed6..95cb51b 100644
      min-height: 0px;
  }
  
-+/* StremGlow: the video lies under the window (video/layer.rs) */
++/* StremBloom: the video lies under the window (video/layer.rs) */
 +window.video-layer {
 +    background: none;
 +    border-bottom-left-radius: 0;
@@ -1177,10 +1177,10 @@ index 93364c6..217cb6b 100644
      }
  }
  
-+/// Without HDR in the preferences, or with STREMGLOW_HDR=0, the video stays in the window, as in the
++/// Without HDR in the preferences, or with STREMBLOOM_HDR=0, the video stays in the window, as in the
 +/// original Stremio.
 +fn create_layer(settings: &Settings) -> Option<Layer> {
-+    if !settings.boolean("hdr") || env::var("STREMGLOW_HDR").is_ok_and(|value| value == "0") {
++    if !settings.boolean("hdr") || env::var("STREMBLOOM_HDR").is_ok_and(|value| value == "0") {
 +        return None;
 +    }
 +
@@ -1220,17 +1220,17 @@ index 93364c6..217cb6b 100644
 +    }
 +
 +    /// The glow for normal video, from the preferences. Real HDR video stays as it is.
-+    /// For scripts/compare.sh, STREMGLOW_GLOW=360 and STREMGLOW_SPLIT=1 win from the preferences.
++    /// For scripts/compare.sh, STREMBLOOM_GLOW=360 and STREMBLOOM_SPLIT=1 win from the preferences.
 +    fn wanted_glow(&self, gamma: &str) -> Option<Glow> {
 +        if self.layer.borrow().is_none() || gamma == "pq" || gamma == "hlg" {
 +            return None;
 +        }
 +
-+        let from_env = env::var("STREMGLOW_GLOW")
++        let from_env = env::var("STREMBLOOM_GLOW")
 +            .ok()
 +            .and_then(|peak| peak.parse().ok());
 +        let compare = self.settings.boolean("glow-compare")
-+            || env::var("STREMGLOW_SPLIT").is_ok_and(|value| value == "1");
++            || env::var("STREMBLOOM_SPLIT").is_ok_and(|value| value == "1");
 +        // Comparing also works while the glow is off.
 +        if from_env.is_none() && !compare && !self.settings.boolean("glow") {
 +            return None;
@@ -1396,7 +1396,7 @@ index 0000000..77d215e
 +//!      └─ video (mpv, --wid)       with its own colours, so HDR stays HDR
 +//!
 +//! Taken from Stremio Turbo (GPL-3.0), apps/linux/src/stremio_app/backdrop.rs,
-+//! https://github.com/brunokinast/stremio-turbo. Changed for StremGlow: no search for the GPU,
++//! https://github.com/brunokinast/stremio-turbo. Changed for StremBloom: no search for the GPU,
 +//! and it refuses when the desktop has no colour management.
 +
 +use gdk_wayland::{

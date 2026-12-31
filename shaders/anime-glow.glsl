@@ -28,7 +28,7 @@
 
 //!HOOK OUTPUT
 //!BIND HOOKED
-//!DESC StremGlow: let the bright parts of normal (SDR) video glow
+//!DESC StremBloom: let the bright parts of normal (SDR) video glow
 
 // The picture arrives as PQ (SMPTE ST 2084) with normal white at 203 nits (ITU-R BT.2408).
 // Everything darker than `start` stays exactly as it was. Red, green and blue get the same

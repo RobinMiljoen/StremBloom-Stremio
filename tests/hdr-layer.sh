@@ -6,7 +6,7 @@
 # Pictures and logs: build/hdrtest/<name>. Needs KDE (kwin_wayland, spectacle), ffmpeg and python3.
 R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 # This test empties its own folder, so no spaces or odd characters in its path.
-case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremGlow in a folder without spaces or special characters for this test."; exit 1 ;; esac
+case "$R" in *[!A-Za-z0-9/._-]*) echo "Put StremBloom in a folder without spaces or special characters for this test."; exit 1 ;; esac
 [[ $1 =~ ^[A-Za-z0-9]+$ && $2 =~ ^(hdr|sdr)$ && $3 =~ ^(pq|normal)$ ]] || { echo "Use: tests/hdr-layer.sh name hdr|sdr pq|normal"; exit 1; }
 T=$R/build/hdrtest; mkdir -p $T; cp $R/tests/hdr-page.html $T/page.html
 [ -f $T/sdr.mkv ] || ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=24:d=4 -c:v libx264 -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 $T/sdr.mkv

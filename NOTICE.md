@@ -9,6 +9,7 @@
 | Stremio [pull request 161](https://github.com/Stremio/stremio-linux-shell/pull/161), by kKaskak | GPL-3.0-only | `patches/0003`, not changed |
 | Stremio [pull request 203](https://github.com/Stremio/stremio-linux-shell/pull/203), by assembledev | GPL-3.0-only | `patches/0004`, fitted around our HDR layer |
 | [mpv](https://github.com/mpv-player/mpv) | GPL-2.0-or-later, parts LGPL-2.1-or-later | The video player inside Stremio, changed by that patch |
+| Stremio's logo, `icon/stremio-logo.svg` | Stremio's | `icon/strembloom.svg` is the same logo, only the colours are ours |
 
 ## Learned from, no code copied
 | Project | Licence | What we learned |

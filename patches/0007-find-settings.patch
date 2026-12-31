@@ -5,8 +5,8 @@ index 6afa639..bfbca92 100644
 @@ -64,6 +64,7 @@
                  "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
                  "install -Dm644 data/stremio-server.txt -t /app/share/stremio/",
-                 "install -Dm644 data/stremglow-version.txt -t /app/share/stremio/",
-+                "install -Dm644 data/stremglow-changelog.md -t /app/share/stremio/",
+                 "install -Dm644 data/strembloom-version.txt -t /app/share/stremio/",
++                "install -Dm644 data/strembloom-changelog.md -t /app/share/stremio/",
                  "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
                  "install -Dm755 data/stremio.sh /app/bin/stremio",
                  "mkdir -p /app/etc/fonts",
@@ -24,13 +24,13 @@ index 0000000..30ae0d3
 --- /dev/null
 +++ b/src/app/dialogs/news/mod.rs
 @@ -0,0 +1,69 @@
-+//! "What's new": what every StremGlow version changed, read from our CHANGELOG.md.
++//! "What's new": what every StremBloom version changed, read from our CHANGELOG.md.
 +
 +use adw::prelude::*;
 +use gtk::glib::{self, object::IsA};
 +use tracing::error;
 +
-+const CHANGELOG: &str = "/app/share/stremio/stremglow-changelog.md";
++const CHANGELOG: &str = "/app/share/stremio/strembloom-changelog.md";
 +
 +pub struct NewsDialog {
 +    dialog: adw::PreferencesDialog,
@@ -50,7 +50,7 @@ index 0000000..30ae0d3
 +        }
 +
 +        let dialog = adw::PreferencesDialog::builder()
-+            .title("What's new in StremGlow")
++            .title("What's new in StremBloom")
 +            .build();
 +        dialog.add(&page);
 +
@@ -140,7 +140,7 @@ index 1a056b4..38da193 100644
                          None => match name {
                              "app-ready" => Ok(IpcEvent::Ready),
                              "quit" => Ok(IpcEvent::Quit),
-+                            "stremglow-settings" => Ok(IpcEvent::ShowPreferences),
++                            "strembloom-settings" => Ok(IpcEvent::ShowPreferences),
                              method => Err(format!("Invalid method: {method}")),
                          },
                      }
@@ -150,10 +150,10 @@ index 0000000..77794ae
 --- /dev/null
 +++ b/src/app/ipc/settings.js
 @@ -0,0 +1,59 @@
-+// Puts "StremGlow: HDR and glow" at the top of the menu in Stremio's own settings. It opens our Preferences.
++// Puts "StremBloom: HDR and glow" at the top of the menu in Stremio's own settings. It opens our Preferences.
 +// If Stremio changes that menu so that we can't find it, nothing is added. Our Preferences are always in the title bar.
 +(() => {
-+    const ID = 'stremglow-settings';
++    const ID = 'strembloom-settings';
 +    // Not the row with your account: that is above the groups, and links here only for who is logged in.
 +    const LINK = 'nav a[href^="#/settings/"]:not([href="#/settings/account"])';
 +
@@ -171,7 +171,7 @@ index 0000000..77794ae
 +        const firstGroup = document.querySelector(LINK)?.parentElement;
 +        const label = firstGroup?.firstElementChild;
 +        if (!item?.lastElementChild || !label || label.contains(item)) {
-+            if (firstGroup && !complained) console.error('StremGlow: the settings menu of Stremio looks different');
++            if (firstGroup && !complained) console.error('StremBloom: the settings menu of Stremio looks different');
 +            complained ||= Boolean(firstGroup);
 +            return;
 +        }
@@ -179,7 +179,7 @@ index 0000000..77794ae
 +        const ourGroup = firstGroup.cloneNode(false);
 +        ourGroup.id = ID;
 +        const ourLabel = label.cloneNode(false);
-+        ourLabel.textContent = 'StremGlow';
++        ourLabel.textContent = 'StremBloom';
 +
 +        const ourItem = item.cloneNode(true);
 +        ourItem.removeAttribute('href');
@@ -275,7 +275,7 @@ index 4866a65..e767ffc 100644
                  <attribute name="action">app.show-preferences</attribute>
              </item>
 +            <item>
-+                <attribute name="label" translatable="yes">_What's new in StremGlow</attribute>
++                <attribute name="label" translatable="yes">_What's new in StremBloom</attribute>
 +                <attribute name="action">app.show-news</attribute>
 +            </item>
              <item>

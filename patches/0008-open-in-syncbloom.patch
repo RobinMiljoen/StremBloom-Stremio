@@ -56,19 +56,19 @@ index df15036..8091e12 100644
      Visibility(bool),
 diff --git a/src/app/ipc/open_in.js b/src/app/ipc/open_in.js
 new file mode 100644
-index 0000000..c08e964
+index 0000000..d540e64
 --- /dev/null
 +++ b/src/app/ipc/open_in.js
 @@ -0,0 +1,76 @@
-+// Puts "Open in Kinomate" in the right-click menu of a source, above "Copy stream link", if that app is on this PC.
++// Puts "Open in SyncBloom" in the right-click menu of a source, above "Copy stream link", if that app is on this PC.
 +// If Stremio changes that menu so that we can't find it, nothing is added.
 +(() => {
 +    let apps = [];
 +
 +    const send = (...args) => window.ipc.postMessage(JSON.stringify({ type: 6, args }));
 +
-+    // StremGlow calls this with the answer to stremglow-find-apps.
-+    window.stremglowApps = (found) => {
++    // StremBloom calls this with the answer to strembloom-find-apps.
++    window.strembloomApps = (found) => {
 +        apps = found;
 +        add();
 +    };
@@ -107,7 +107,7 @@ index 0000000..c08e964
 +                event.preventDefault();
 +                event.stopPropagation();
 +                const link = getLink(copyItem);
-+                if (link) send('stremglow-open-in', [scheme, link]);
++                if (link) send('strembloom-open-in', [scheme, link]);
 +                else console.error(`${label}: Stremio gave no link`);
 +            };
 +            item.addEventListener('click', open);
@@ -132,22 +132,22 @@ index 0000000..c08e964
 +    document.addEventListener('DOMContentLoaded', () => {
 +        new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
 +        // Asked again at every right-click, so an app that was just installed is there too.
-+        document.addEventListener('contextmenu', () => send('stremglow-find-apps'), true);
-+        send('stremglow-find-apps');
++        document.addEventListener('contextmenu', () => send('strembloom-find-apps'), true);
++        send('strembloom-find-apps');
 +    });
 +})();
 diff --git a/src/app/ipc/request.rs b/src/app/ipc/request.rs
-index 38da193..c86db0b 100644
+index 02f0405..43e5f12 100644
 --- a/src/app/ipc/request.rs
 +++ b/src/app/ipc/request.rs
 @@ -153,6 +153,13 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
  
                                  Ok(IpcEvent::MediaStatus(data.paused))
                              }
-+                            "stremglow-open-in" => {
++                            "strembloom-open-in" => {
 +                                let app_and_link: (String, String) =
 +                                    serde_json::from_value(data)
-+                                        .map_err(|_| "Invalid stremglow-open-in arguments")?;
++                                        .map_err(|_| "Invalid strembloom-open-in arguments")?;
 +
 +                                Ok(IpcEvent::OpenIn(app_and_link))
 +                            }
@@ -157,8 +157,8 @@ index 38da193..c86db0b 100644
 @@ -177,6 +184,7 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
                              "app-ready" => Ok(IpcEvent::Ready),
                              "quit" => Ok(IpcEvent::Quit),
-                             "stremglow-settings" => Ok(IpcEvent::ShowPreferences),
-+                            "stremglow-find-apps" => Ok(IpcEvent::FindApps),
+                             "strembloom-settings" => Ok(IpcEvent::ShowPreferences),
++                            "strembloom-find-apps" => Ok(IpcEvent::FindApps),
                              method => Err(format!("Invalid method: {method}")),
                          },
                      }
@@ -176,10 +176,10 @@ index f65e96e..2dd7bbf 100644
  mod video;
 diff --git a/src/app/open_in.rs b/src/app/open_in.rs
 new file mode 100644
-index 0000000..d122cdb
+index 0000000..5bff2f1
 --- /dev/null
 +++ b/src/app/open_in.rs
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,102 @@
 +//! "Open in ...": sends a video from Stremio's page to another app on this PC that asked for such links.
 +
 +use ashpd::desktop::open_uri::{OpenURIProxy, SchemeSupportedOptions};
@@ -187,19 +187,26 @@ index 0000000..d122cdb
 +use tracing::error;
 +use url::Url;
 +
-+/// An app that takes links like `kinomate://play?link=...`.
++/// An app that takes links like `syncbloom://play?link=...`.
 +#[derive(Serialize, Clone, Copy)]
 +pub struct OtherApp {
 +    scheme: &'static str,
 +    name: &'static str,
 +}
 +
-+const APPS: [OtherApp; 1] = [OtherApp {
-+    scheme: "kinomate",
-+    name: "Kinomate",
-+}];
++/// SyncBloom was called Kinomate until version 0.7. The newest name comes first.
++const APPS: [OtherApp; 2] = [
++    OtherApp {
++        scheme: "syncbloom",
++        name: "SyncBloom",
++    },
++    OtherApp {
++        scheme: "kinomate",
++        name: "Kinomate",
++    },
++];
 +
-+/// The apps from our list that are on this PC.
++/// The apps from our list that are on this PC. Only the first: SyncBloom takes the links of its old name too.
 +pub async fn installed() -> ashpd::Result<Vec<OtherApp>> {
 +    let portal = OpenURIProxy::new().await?;
 +    let mut found = vec![];
@@ -209,6 +216,7 @@ index 0000000..d122cdb
 +            .await?
 +        {
 +            found.push(app);
++            break;
 +        }
 +    }
 +    Ok(found)
@@ -243,13 +251,21 @@ index 0000000..d122cdb
 +    fn link_comes_through_whole() {
 +        let link =
 +            "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0?tr=a%26b&tr=c d#e";
-+        let address = Url::parse(&address("kinomate", link).unwrap()).unwrap();
++        let address = Url::parse(&address("syncbloom", link).unwrap()).unwrap();
 +        assert_eq!(
 +            (address.scheme(), address.host_str()),
-+            ("kinomate", Some("play"))
++            ("syncbloom", Some("play"))
 +        );
 +        let pairs: Vec<_> = address.query_pairs().into_owned().collect();
 +        assert_eq!(pairs, [("link".to_string(), link.to_string())]);
++    }
++
++    #[test]
++    fn the_old_name_still_works() {
++        assert_eq!(
++            address("kinomate", "https://a.example/1").as_deref(),
++            Some("kinomate://play?link=https%3A%2F%2Fa.example%2F1")
++        );
 +    }
 +
 +    #[test]
@@ -257,17 +273,17 @@ index 0000000..d122cdb
 +        for (scheme, link) in [
 +            ("file", "https://a.example/x"),
 +            ("", "https://a.example/x"),
-+            ("kinomate", "file:///etc/passwd"),
-+            ("kinomate", "javascript:alert(1)"),
-+            ("kinomate", "ftp://a.example/x"),
-+            ("kinomate", ""),
++            ("syncbloom", "file:///etc/passwd"),
++            ("syncbloom", "javascript:alert(1)"),
++            ("syncbloom", "ftp://a.example/x"),
++            ("syncbloom", ""),
 +        ] {
 +            assert_eq!(address(scheme, link), None, "{scheme} {link}");
 +        }
 +    }
 +}
 diff --git a/src/app/webview/mod.rs b/src/app/webview/mod.rs
-index 5c722a4..2409144 100644
+index 5c722a4..a7ae0b8 100644
 --- a/src/app/webview/mod.rs
 +++ b/src/app/webview/mod.rs
 @@ -14,6 +14,8 @@ use webkit::{
@@ -286,7 +302,7 @@ index 5c722a4..2409144 100644
 +    /// Tells our part of the page (ipc/open_in.js) which other apps can play a video.
 +    pub fn show_apps(&self, apps: &[OtherApp]) {
 +        let apps = serde_json::to_string(apps).expect("Failed to serialize as JSON string");
-+        let script = format!("window.stremglowApps?.({apps})");
++        let script = format!("window.strembloomApps?.({apps})");
 +
 +        self.imp()
 +            .webview

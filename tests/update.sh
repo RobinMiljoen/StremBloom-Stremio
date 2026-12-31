@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A real update on an invisible screen, from a source on this PC with its own test key: installs the last build,
 # offers a newer one, clicks the Update button and checks that the newer one is installed.
-# It has its own Flatpak folder, your own StremGlow is not touched. Needs scripts/build.sh first, KDE, Xwayland
+# It has its own Flatpak folder, your own StremBloom is not touched. Needs scripts/build.sh first, KDE, Xwayland
 # and libXtst, and the GNOME 50 runtime installed for the whole system.
 # Use: tests/update.sh [folder for pictures]        Good: "ok" four times.
 # With NEWEST=0.0.1 in front there is nothing newer: then the button must not be in the pictures.
@@ -44,8 +44,8 @@ cp VERSION "$T/site/version.txt"
 export FLATPAK_USER_DIR=$T/flatpak
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$T/site" > /dev/null 2>&1 & web=$!
 sleep 1
-flatpak remote-add --user --gpg-import="$T/test.gpg" stremglow "http://127.0.0.1:$port/repo"
-flatpak install --user --noninteractive stremglow $id > /dev/null
+flatpak remote-add --user --gpg-import="$T/test.gpg" strembloom "http://127.0.0.1:$port/repo"
+flatpak install --user --noninteractive strembloom $id > /dev/null
 flatpak info --user -c $id > "$T/old"
 sleep 1; offer test
 echo "${NEWEST:-99.0.10}" > "$T/site/version.txt"
@@ -64,7 +64,7 @@ Xwayland :88 -geometry 1280x800 -ac > /dev/null 2>&1 &
 /usr/lib/flatpak-portal --replace --no-idle-exit -v > "$T/portal.log" 2>&1 &
 flatpak permission-set flatpak updates "$ID" yes   # the question Flatpak asks is answered beforehand
 for _ in {1..20}; do [ -S /tmp/.X11-unix/X88 ] && break; sleep 0.3; done
-flatpak run --user --nosocket=wayland --socket=x11 --env=GDK_BACKEND=x11 --env=RUST_LOG=warn --env=STREMGLOW_PAGE="$PAGE" --env=HOME="$T/home" --filesystem="$T" --command=sh "$ID" \
+flatpak run --user --nosocket=wayland --socket=x11 --env=GDK_BACKEND=x11 --env=RUST_LOG=warn --env=STREMBLOOM_PAGE="$PAGE" --env=HOME="$T/home" --filesystem="$T" --command=sh "$ID" \
     -c "export XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/data GSETTINGS_BACKEND=keyfile; exec stremio" > "$T/app.log" 2>&1 &
 app=$!
 shot() { [ -z "$SHOTS" ] || DISPLAY= spectacle -b -n -f -o "$SHOTS/$1.png" 2>/dev/null; }

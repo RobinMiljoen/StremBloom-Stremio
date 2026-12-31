@@ -1,0 +1,15 @@
+diff --git a/src/app/window/imp.rs b/src/app/window/imp.rs
+index 9406cc0..1df65c8 100644
+--- a/src/app/window/imp.rs
++++ b/src/app/window/imp.rs
+@@ -164,10 +164,6 @@ impl ObjectImpl for Window {
+             self.header.add_css_class("kde");
+         }
+ 
+-        if cfg!(debug_assertions) {
+-            self.obj().add_css_class("devel");
+-        }
+-
+         update::watch(&self.update);
+ 
+         self.obj().connect_fullscreened_notify(|window| {

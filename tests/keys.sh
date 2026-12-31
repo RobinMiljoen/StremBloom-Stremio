@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Really presses Ctrl+G and Ctrl+Shift+G in StremGlow, in an invisible X screen, with its own settings.
+# Really presses Ctrl+G and Ctrl+Shift+G in StremBloom, in an invisible X screen, with its own settings.
 # Good: "glow on, compare on, compare off, glow off". Needs KDE, Xwayland and libXtst. The picture is not judged here.
 set -euo pipefail
 id=io.github.robinmiljoen.StremGlow

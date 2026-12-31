@@ -52,7 +52,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build
-          path: build/StremGlow-*.flatpak
+          path: build/StremBloom-*.flatpak
           if-no-files-found: error
           retention-days: 7
 
@@ -73,12 +73,12 @@ jobs:
           sudo apt-get install -yq flatpak ostree
           export GNUPGHOME=$(mktemp -d)
           gpg --batch --quiet --import <<< "$KEY"
-          scripts/site.sh "$(realpath StremGlow-*.flatpak)"
+          scripts/site.sh "$(realpath StremBloom-*.flatpak)"
           rm -rf "$GNUPGHOME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: download
-          path: build/signed/StremGlow-*.flatpak
+          path: build/signed/StremBloom-*.flatpak
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -101,7 +101,7 @@ jobs:
           sudo apt-get install -yq flatpak weston
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user --noninteractive ./StremGlow-*.flatpak
+          flatpak install --user --noninteractive ./StremBloom-*.flatpak
           flatpak list --user --columns=application,branch
       - name: Start it on an invisible screen
         run: |
@@ -129,9 +129,9 @@ jobs:
         run: |
           awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
           printf '\n**Linux:** download the `.flatpak` file below. How to install it: [README](https://github.com/%s#install).\n' "$GITHUB_REPOSITORY" >> notes.md
-          gh release create "v$VERSION" StremGlow-*.flatpak --target "$GITHUB_SHA" --title "StremGlow $VERSION" --notes-file notes.md
+          gh release create "v$VERSION" StremBloom-*.flatpak --target "$GITHUB_SHA" --title "StremBloom $VERSION" --notes-file notes.md
 
-  # The place StremGlow updates from: https://robinmiljoen.github.io/StremGlow
+  # The place StremBloom updates from: https://robinmiljoen.github.io/StremBloom-Stremio
   # Failed after the release was made? Run only this job again, on the page of this run.
   updates:
     needs: release

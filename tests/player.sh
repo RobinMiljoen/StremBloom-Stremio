@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plays a clip in Stremio's own page and player, from the internet, without an account, on an invisible screen.
-# Good: "playing", a time that goes on, a length of 20 s. Close StremGlow first.
+# Good: "playing", a time that goes on, a length of 20 s. Close StremBloom first.
 # Use: tests/player.sh [picture.png]
 set -euo pipefail
 id=io.github.robinmiljoen.StremGlow

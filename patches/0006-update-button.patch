@@ -31,12 +31,12 @@ index a9f97fe..980b358 100644
  tracing = "0.1.44"
  tracing-subscriber = "0.3.23"
  serde = "1.0.229"
-diff --git a/data/stremglow.metainfo.xml b/data/stremglow.metainfo.xml
+diff --git a/data/strembloom.metainfo.xml b/data/strembloom.metainfo.xml
 index 1d38f66..013e0b1 100644
---- a/data/stremglow.metainfo.xml
-+++ b/data/stremglow.metainfo.xml
+--- a/data/strembloom.metainfo.xml
++++ b/data/strembloom.metainfo.xml
 @@ -16,4 +16,7 @@
-     <url type="bugtracker">https://github.com/RobinMiljoen/StremGlow/issues</url>
+     <url type="bugtracker">https://github.com/RobinMiljoen/StremBloom-Stremio/issues</url>
      <launchable type="desktop-id">io.github.robinmiljoen.StremGlow.desktop</launchable>
      <content_rating type="oars-1.1"/>
 +    <releases>
@@ -51,15 +51,15 @@ index b75da0d..6afa639 100644
              "post-install": [
                  "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
                  "install -Dm644 data/stremio-server.txt -t /app/share/stremio/",
-+                "install -Dm644 data/stremglow-version.txt -t /app/share/stremio/",
++                "install -Dm644 data/strembloom-version.txt -t /app/share/stremio/",
                  "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
                  "install -Dm755 data/stremio.sh /app/bin/stremio",
                  "mkdir -p /app/etc/fonts",
 @@ -71,6 +72,7 @@
                  "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
-                 "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremGlow/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
-                 "install -Dm644 data/stremglow.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
-+                "sed -i -f data/stremglow-version.sed /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
+                 "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremBloom/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
+                 "install -Dm644 data/strembloom.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
++                "sed -i -f data/strembloom-version.sed /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
                  "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
                  "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
                  "install -Dm644 target/schemas/gschemas.compiled -t /app/share/glib-2.0/schemas/",
@@ -97,9 +97,9 @@ index 0000000..1b30b96
 --- /dev/null
 +++ b/src/app/update.rs
 @@ -0,0 +1,155 @@
-+//! The Update button in the title bar. When StremGlow opens, it reads the newest version number from our
++//! The Update button in the title bar. When StremBloom opens, it reads the newest version number from our
 +//! page. Flatpak asks the user and installs it, and also looks by itself, but only every half hour.
-+//! The new version starts the next time StremGlow is opened.
++//! The new version starts the next time StremBloom is opened.
 +
 +use std::ffi::OsStr;
 +
@@ -117,8 +117,8 @@ index 0000000..1b30b96
 +
 +use crate::spawn_local;
 +
-+const PAGE: &str = "https://robinmiljoen.github.io/StremGlow";
-+const OUR_VERSION: &str = "/app/share/stremio/stremglow-version.txt";
++const PAGE: &str = "https://robinmiljoen.github.io/StremBloom-Stremio";
++const OUR_VERSION: &str = "/app/share/stremio/strembloom-version.txt";
 +
 +/// Shows the button once there is something new. Without Flatpak's help it just stays hidden.
 +pub fn watch(button: &gtk::Button) {
@@ -192,7 +192,7 @@ index 0000000..1b30b96
 +async fn is_there_a_newer_one() -> anyhow::Result<bool> {
 +    let ours = std::fs::read_to_string(OUR_VERSION)?;
 +    // Another page is only for tests/update.sh. What Flatpak installs must be signed with our key anyway.
-+    let page = std::env::var("STREMGLOW_PAGE").unwrap_or_else(|_| PAGE.to_string());
++    let page = std::env::var("STREMBLOOM_PAGE").unwrap_or_else(|_| PAGE.to_string());
 +    let address = format!("{page}/version.txt");
 +    let curl = gio::Subprocess::newv(
 +        &[
@@ -245,7 +245,7 @@ index 0000000..1b30b96
 +
 +fn show_done(button: &gtk::Button) {
 +    button.set_label("Close to update");
-+    button.set_tooltip_text(Some("The new version is ready. Click to close StremGlow, then open it again"));
++    button.set_tooltip_text(Some("The new version is ready. Click to close StremBloom, then open it again"));
 +    button.set_sensitive(true);
 +    button.set_visible(true);
 +    button.connect_clicked(|button| {
@@ -295,7 +295,7 @@ index 12eabb4..4866a65 100644
 +                        <child type="end">
 +                            <object class="GtkButton" id="update">
 +                                <property name="visible">false</property>
-+                                <property name="label" translatable="yes">Update StremGlow</property>
++                                <property name="label" translatable="yes">Update StremBloom</property>
 +                                <property name="tooltip-text" translatable="yes">There is a new version. Your login and settings stay</property>
 +                                <style>
 +                                    <class name="suggested-action"/>

@@ -2,6 +2,12 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.5.0
+**StremGlow is called StremBloom now.** It is the same app, and you stay logged in.
+- **Install this one by hand once:** StremGlow can't find it by itself, because the page with the updates has a new address. How: see Install on github.com/RobinMiljoen/StremBloom-Stremio. After that, the Update button works again.
+- **A new icon:** Stremio's logo in other colours, without the yellow and black stripes. Those only meant "test version". The stripes in the title bar are gone too.
+- **Open in SyncBloom:** Kinomate has a new name too, SyncBloom. The button works with both.
+
 ## 0.4.0
 - **Open in Kinomate:** right-click a source to play it in [Kinomate](https://github.com/RobinMiljoen/Kinomate), and watch it together with friends. It is above "Copy stream link", and only there when Kinomate 0.7 or newer is installed.
 

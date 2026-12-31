@@ -19,14 +19,15 @@ if [ ! -x build/hostvenv/bin/python ]; then
 fi
 cd "$dir"
 cp "$root/shaders/anime-glow.glsl" data/
+cp "$root/icon/strembloom.svg" data/
 "$root/build/hostvenv/bin/python" "$generator" Cargo.lock -o flatpak/cargo-sources.json 2> "$root/build/cargo-sources.log"
 
 version=$(sed -n '/package.metadata.server/,$p' Cargo.toml | grep -m1 '^version' | cut -d'"' -f2)
 url=https://dl.strem.io/server/$version/desktop/server.js
 printf '%s %s\n' "$url" "$server_sum" > data/stremio-server.txt
-printf 's/@VERSION@/%s/;s/@DATE@/%s/\n' "$(cat "$root/VERSION")" "$(date -I)" > data/stremglow-version.sed
-cp "$root/VERSION" data/stremglow-version.txt
-cp "$root/CHANGELOG.md" data/stremglow-changelog.md
+printf 's/@VERSION@/%s/;s/@DATE@/%s/\n' "$(cat "$root/VERSION")" "$(date -I)" > data/strembloom-version.sed
+cp "$root/VERSION" data/strembloom-version.txt
+cp "$root/CHANGELOG.md" data/strembloom-changelog.md
 
 flatpak run org.flatpak.Builder --user --install --force-clean --ccache --disable-rofiles-fuse \
     --state-dir="$root/build/flatpak-state" --repo="$root/build/repo" "$root/build/flatpak-app" "$manifest"

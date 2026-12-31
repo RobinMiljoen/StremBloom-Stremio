@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts the installed StremGlow like on a new PC, and checks that it runs. Needs a Wayland screen, invisible is fine.
-# Use: tests/smoke.sh     Do not use it on a PC where you use StremGlow: it wants an app without saved data.
+# Starts the installed StremBloom like on a new PC, and checks that it runs. Needs a Wayland screen, invisible is fine.
+# Use: tests/smoke.sh     Do not use it on a PC where you use StremBloom: it wants an app without saved data.
 set -euo pipefail
 id=io.github.robinmiljoen.StremGlow
 data=$HOME/.var/app/$id

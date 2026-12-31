@@ -2,6 +2,9 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.3.1
+- Nothing new in the app. This is the first version you can get with the Update button, made to try that for real.
+
 ## 0.3.0
 **Install this one by hand once more. After that, updating is one click.**
 - **An Update button** appears in the title bar when there is a new StremGlow. Discover and `flatpak update` can update it too.

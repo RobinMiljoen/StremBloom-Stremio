@@ -2,6 +2,9 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.4.0
+- **Open in Kinomate:** right-click a source to play it in [Kinomate](https://github.com/RobinMiljoen/Kinomate), and watch it together with friends. It is above "Copy stream link", and only there when Kinomate 0.7 or newer is installed.
+
 ## 0.3.5
 - **HDR and glow** in Stremio's settings now also shows up when you are logged in. In 0.3.4 it only did without an account.
 

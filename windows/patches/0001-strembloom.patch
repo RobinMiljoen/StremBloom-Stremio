@@ -326,20 +326,22 @@ index bf0fe62..82f5d5f 100644
  pub fn path() -> Option<String> {
 diff --git a/src/stremio_app/strembloom/mod.rs b/src/stremio_app/strembloom/mod.rs
 new file mode 100644
-index 0000000..6cd28dc
+index 0000000..bdfee38
 --- /dev/null
 +++ b/src/stremio_app/strembloom/mod.rs
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,408 @@
 +//! What StremBloom adds to Stremio for Windows: the glow with its options, and "Open in SyncBloom".
 +
 +use std::{
 +    env, fs, io,
-+    path::PathBuf,
++    path::{Path, PathBuf},
 +    ptr,
 +    sync::{
 +        atomic::{AtomicU8, Ordering},
 +        Mutex, MutexGuard,
 +    },
++    thread,
++    time::Duration,
 +};
 +
 +use once_cell::sync::Lazy;
@@ -450,32 +452,43 @@ index 0000000..6cd28dc
 +    })
 +}
 +
-+fn save(options: &Options) -> io::Result<()> {
-+    let path = options_path()?;
++fn save(options: &Options, path: &Path) -> io::Result<()> {
 +    if let Some(folder) = path.parent() {
 +        fs::create_dir_all(folder)?;
 +    }
 +    // Another file first, so that a full disk can't damage the options that are there.
 +    let new = path.with_extension("new");
 +    fs::write(&new, serde_json::to_string_pretty(options)?)?;
-+    fs::rename(new, path)
++    // Windows refuses this while another program has the file open, such as a virus scanner. That is over soon.
++    let mut tries = 0;
++    loop {
++        match fs::rename(&new, path) {
++            Err(error) if error.kind() == io::ErrorKind::PermissionDenied && tries < 10 => {
++                tries += 1;
++                thread::sleep(Duration::from_millis(100));
++            }
++            result => return result,
++        }
++    }
 +}
 +
 +/// New options from our part of the page.
 +pub fn set_options(value: &Value) {
-+    let mut state = state();
-+    match Options::parse(value.clone()) {
++    let problem = match Options::parse(value.clone()) {
 +        Ok(options) => {
-+            state.options = options;
-+            state.problem = save(&options)
++            // Not locked while saving: the player looks at the options too.
++            state().options = options;
++            options_path()
++                .and_then(|path| save(&options, &path))
 +                .err()
-+                .map(|error| format!("Your options could not be saved: {error}"));
++                .map(|error| format!("Your options could not be saved: {error}"))
 +        }
-+        Err(error) => state.problem = Some(format!("Not changed: {error}")),
-+    }
-+    if let Some(problem) = &state.problem {
++        Err(error) => Some(format!("Not changed: {error}")),
++    };
++    if let Some(problem) = &problem {
 +        eprintln!("StremBloom: {problem}");
 +    }
++    state().problem = problem;
 +}
 +
 +/// Is HDR on for the screen the window is on? The player looks twice a second.
@@ -672,6 +685,31 @@ index 0000000..6cd28dc
 +            assert!(Options::parse(wrong.clone()).is_err(), "{wrong}");
 +        }
 +        assert_eq!(Options::parse(json!({"glow": true})), Ok(ON));
++    }
++
++    #[test]
++    fn saving_waits_for_a_program_that_reads_the_file() {
++        use std::os::windows::fs::OpenOptionsExt;
++
++        let folder = env::temp_dir().join(format!("strembloom-{}", uuid::Uuid::new_v4()));
++        let path = folder.join(OPTIONS_FILE);
++        save(&Options::default(), &path).unwrap();
++        // 1: others may read it, but not replace it.
++        let reader = fs::OpenOptions::new()
++            .read(true)
++            .share_mode(1)
++            .open(&path)
++            .unwrap();
++        assert!(fs::rename(&path, folder.join("other")).is_err());
++        let closing = thread::spawn(move || {
++            thread::sleep(Duration::from_millis(300));
++            drop(reader);
++        });
++        save(&ON, &path).unwrap();
++        closing.join().unwrap();
++        let saved: Options = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
++        assert_eq!(saved, ON);
++        fs::remove_dir_all(folder).unwrap();
 +    }
 +
 +    #[test]

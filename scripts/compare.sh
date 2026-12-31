@@ -6,7 +6,7 @@
 set -euo pipefail
 peak=${1:-360}
 [[ $peak =~ ^[0-9]+$ ]] && ((peak >= 203 && peak <= 1000)) || { echo "Give a number from 203 to 1000."; exit 1; }
-if flatpak ps --columns=application | grep -qE '^(com\.stremio\.Stremio|io\.github\.robinmiljoen\.StremBloom)'; then
+if flatpak ps --columns=application | grep -qE '^(com\.stremio\.Stremio|io\.github\.robinmiljoen\.StremGlow)'; then
     echo "A Stremio is still open. Close it first, also in the tray."
     exit 1
 fi

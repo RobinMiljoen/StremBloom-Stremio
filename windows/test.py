@@ -179,6 +179,31 @@ def test_options():
     page.js("document.querySelector('[data-open-in=syncbloom]').click()")
     got = until(lambda: heard.exists() and heard.read_text()) or ""
     ok("SyncBloom gets the whole link", urllib.parse.parse_qs(urllib.parse.urlsplit(got).query).get("link") == [LINK], got)
+
+    # The same place and the same words as SyncBloom uses (syncplay/watched.py there)
+    ok("Stremio's core is ready", until(lambda: page.js("!!window.core")))
+
+    def tell(**changed):
+        report = {"id": "test", "type": "series", "meta": "tt0388629", "video": "tt0388629:1:2", "link": LINK,
+                  "time": 600000, "duration": 1440000, "played": 120000, "finished": False, **changed}
+        with open(rf"\\.\pipe\io.github.robinmiljoen.strembloom.{os.environ['USERNAME']}.watched", "r+b", buffering=0) as pipe:
+            pipe.write(json.dumps(report).encode() + b"\n")
+            return pipe.read(20).decode().strip()
+
+    def in_stremio():
+        return page.js("(() => { const { state } = JSON.parse(localStorage.getItem('library_recent')).items.tt0388629;"
+                       "return [state.video_id, state.timeOffset, state.timesWatched]; })()")
+
+    said = tell()
+    ok("SyncBloom tells the time of an episode", said == "ok", said)
+    ok("and Stremio has it", until(lambda: in_stremio() == ["tt0388629:1:2", 600000, 0]), str(in_stremio()))
+    said = tell(id="test-end", time=1400000, finished=True)
+    ok("SyncBloom tells that it is finished", said == "ok", said)
+    ok("it is watched in Stremio, and the next episode comes up", until(lambda: in_stremio() == ["tt0388629:1:3", 1, 1]), str(in_stremio()))
+    said = tell(id="test-end", time=1400000, finished=True)
+    ok("telling it twice counts once", said == "ok" and in_stremio() == ["tt0388629:1:3", 1, 1], said)
+    said = tell(id="test-wrong", video="tt0388629:1:9999")
+    ok("an episode that is not there changes nothing", said == "no" and in_stremio() == ["tt0388629:1:3", 1, 1], said)
     close(process)
 
 

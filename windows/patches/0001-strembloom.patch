@@ -69,7 +69,7 @@ index 2e83703..c77ee65 100644
      })
      .expect("Failed to build UI");
 diff --git a/src/stremio_app/app.rs b/src/stremio_app/app.rs
-index 07fd744..35e81db 100644
+index 07fd744..e53d894 100644
 --- a/src/stremio_app/app.rs
 +++ b/src/stremio_app/app.rs
 @@ -1,7 +1,6 @@
@@ -124,7 +124,15 @@ index 07fd744..35e81db 100644
      )]
      pub tray: SystemTray,
      #[nwg_partial(parent: window)]
-@@ -283,9 +281,6 @@ impl MainWindow {
+@@ -252,6 +250,7 @@ impl MainWindow {
+             .expect("Cannont obtain communication channel for the Web UI");
+         let web_tx_player = web_tx.clone();
+         let web_tx_web = web_tx.clone();
++        strembloom::watched::listen(web_tx.clone());
+         let web_tx_open = web_tx.clone();
+         let web_tx_upd = web_tx.clone();
+         let web_rx = web_rx.clone();
+@@ -283,9 +282,6 @@ impl MainWindow {
              }
          });
  
@@ -134,7 +142,7 @@ index 07fd744..35e81db 100644
          let pending_update = Arc::new(Mutex::new(None));
          let pending_update_web = pending_update.clone();
  
-@@ -302,28 +297,13 @@ impl MainWindow {
+@@ -302,28 +298,13 @@ impl MainWindow {
              }
  
              loop {
@@ -168,7 +176,7 @@ index 07fd744..35e81db 100644
                      Err(e) => eprintln!("Failed to fetch updates: {e}"),
                  }
  
-@@ -550,16 +530,45 @@ impl MainWindow {
+@@ -550,16 +531,50 @@ impl MainWindow {
                          let Some(update) = pending_update_web.lock().unwrap().take() else {
                              continue;
                          };
@@ -215,10 +223,15 @@ index 07fd744..35e81db 100644
 +                    Some("strembloom-open-in") => {
 +                        if let Some(app_and_link) = msg.get_params() {
 +                            strembloom::open_in(app_and_link);
++                        }
++                    }
++                    Some("strembloom-watched") => {
++                        if let Some(id_and_result) = msg.get_params() {
++                            strembloom::watched::done(id_and_result);
                          }
                      }
                      Some("audio-output-get") => audio_output.send(),
-@@ -696,7 +705,7 @@ impl MainWindow {
+@@ -696,7 +711,7 @@ impl MainWindow {
          let choice = nwg::modal_message(
              &self.window,
              &nwg::MessageParams {
@@ -227,7 +240,7 @@ index 07fd744..35e81db 100644
                  content: details,
                  buttons: nwg::MessageButtons::RetryCancel,
                  icons: nwg::MessageIcons::Error,
-@@ -757,12 +766,12 @@ impl MainWindow {
+@@ -757,12 +772,12 @@ impl MainWindow {
                      self.splash_screen.hide();
                      self.on_show();
                      let content = format!(
@@ -242,7 +255,7 @@ index 07fd744..35e81db 100644
                              content: &content,
                              buttons: nwg::MessageButtons::RetryCancel,
                              icons: nwg::MessageIcons::Error,
-@@ -992,6 +1001,16 @@ impl MainWindow {
+@@ -992,6 +1007,16 @@ impl MainWindow {
          self.transmit_window_state_change();
          self.transmit_window_visibility_change();
      }
@@ -326,11 +339,14 @@ index bf0fe62..82f5d5f 100644
  pub fn path() -> Option<String> {
 diff --git a/src/stremio_app/strembloom/mod.rs b/src/stremio_app/strembloom/mod.rs
 new file mode 100644
-index 0000000..bdfee38
+index 0000000..9174cde
 --- /dev/null
 +++ b/src/stremio_app/strembloom/mod.rs
-@@ -0,0 +1,408 @@
-+//! What StremBloom adds to Stremio for Windows: the glow with its options, and "Open in SyncBloom".
+@@ -0,0 +1,413 @@
++//! What StremBloom adds to Stremio for Windows: the glow with its options, "Open in SyncBloom",
++//! and what was watched there.
++
++pub mod watched;
 +
 +use std::{
 +    env, fs, io,
@@ -364,6 +380,8 @@ index 0000000..bdfee38
 +    include_str!("settings.js"),
 +    "\n",
 +    include_str!("open_in.js"),
++    "\n",
++    include_str!("watched.js"),
 +    "\n}"
 +);
 +
@@ -740,10 +758,10 @@ index 0000000..bdfee38
 +}
 diff --git a/src/stremio_app/strembloom/page.js b/src/stremio_app/strembloom/page.js
 new file mode 100644
-index 0000000..7b2bb99
+index 0000000..f4123f9
 --- /dev/null
 +++ b/src/stremio_app/strembloom/page.js
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,208 @@
 +// Our options in Stremio's page, over the video: the glow changes while you watch.
 +// Also the way for settings.js and open_in.js, the same files as on Linux, to talk to the app.
 +(() => {
@@ -772,6 +790,7 @@ index 0000000..7b2bb99
 +            draw();
 +        }
 +        if (name === 'strembloom-apps') window.strembloomApps?.(value);
++        if (name === 'strembloom-watched') window.strembloomWatched?.(value);
 +        if (name === 'strembloom-show-options') show();
 +        if (name === 'strembloom-note') note(value);
 +    });
@@ -951,6 +970,159 @@ index 0000000..7b2bb99
 +    });
 +    send('strembloom-options');
 +})();
+diff --git a/src/stremio_app/strembloom/watched.rs b/src/stremio_app/strembloom/watched.rs
+new file mode 100644
+index 0000000..62b467d
+--- /dev/null
++++ b/src/stremio_app/strembloom/watched.rs
+@@ -0,0 +1,147 @@
++//! SyncBloom tells here what was watched there, so that Stremio knows it too (watched.js, the same file as on Linux).
++//! Over a pipe that only programs on this PC can reach: a website can't say that something was watched.
++
++use std::{
++    collections::HashMap,
++    io::{BufRead, BufReader, Read, Write},
++    sync::{Mutex, MutexGuard},
++    thread,
++    time::Duration,
++};
++
++use anyhow::{ensure, Result};
++use once_cell::sync::Lazy;
++use serde::{Deserialize, Serialize};
++use serde_json::{json, Value};
++
++use crate::stremio_app::{
++    constants::IPC_PATH,
++    ipc::RPCResponse,
++    named_pipe::{PipeClient, PipeServer},
++};
++
++const MAX_LENGTH: u64 = 32 * 1024;
++/// The page first asks add-ons about the video, and reports wait for each other.
++const PAGE_TIME: Duration = Duration::from_secs(90);
++
++static WAITING: Lazy<Mutex<HashMap<String, flume::Sender<String>>>> = Lazy::new(Mutex::default);
++
++fn waiting() -> MutexGuard<'static, HashMap<String, flume::Sender<String>>> {
++    WAITING.lock().unwrap_or_else(|broken| broken.into_inner())
++}
++
++/// What was watched. Times are in milliseconds.
++#[derive(Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Report {
++    id: String,
++    r#type: String,
++    meta: String,
++    video: String,
++    link: String,
++    time: f64,
++    duration: f64,
++    played: f64,
++    finished: bool,
++}
++
++impl Report {
++    fn parse(text: &str) -> Result<Self> {
++        let report: Self = serde_json::from_str(text)?;
++        ensure!(
++            [&report.id, &report.r#type, &report.meta, &report.video]
++                .iter()
++                .all(|text| (1..=200).contains(&text.len())),
++            "a name is empty or too long"
++        );
++        ensure!(
++            report.duration > 0.0 && report.time >= 0.0 && report.played >= 0.0,
++            "a time is wrong"
++        );
++        Ok(report)
++    }
++}
++
++pub fn listen(page: flume::Sender<String>) {
++    // Every user of this PC has their own.
++    let path = format!("{IPC_PATH}{}.watched", whoami::username());
++    let mut server = match PipeServer::bind(&path) {
++        Ok(server) => server,
++        Err(e) => return eprintln!("StremBloom: SyncBloom can't tell what was watched: {e}"),
++    };
++    thread::spawn(move || loop {
++        match server.accept() {
++            Ok(client) => {
++                let page = page.clone();
++                thread::spawn(move || {
++                    if let Err(e) = answer(client, &page) {
++                        eprintln!("StremBloom: failed to handle what was watched in SyncBloom: {e}");
++                    }
++                });
++            }
++            Err(e) => {
++                eprintln!("StremBloom: failed to listen to SyncBloom: {e}");
++                thread::sleep(Duration::from_secs(5));
++            }
++        }
++    });
++}
++
++fn answer(client: PipeClient, page: &flume::Sender<String>) -> Result<()> {
++    let mut line = String::new();
++    let mut reader = BufReader::new(client.take(MAX_LENGTH));
++    reader.read_line(&mut line)?;
++    let report = Report::parse(&line)?;
++
++    let (sender, receiver) = flume::bounded(1);
++    waiting().insert(report.id.clone(), sender);
++    page.send(RPCResponse::response_message(Some(json!([
++        "strembloom-watched",
++        report
++    ]))))?;
++    // No answer: the page is not there yet, or it is busy.
++    let result = receiver
++        .recv_timeout(PAGE_TIME)
++        .unwrap_or_else(|_| "later".to_string());
++    waiting().remove(&report.id);
++    // An error here means that SyncBloom is closed by now.
++    let mut client = reader.into_inner().into_inner();
++    client.write_all(format!("{result}\n").as_bytes())?;
++    Ok(())
++}
++
++/// The page is done with a report. `value` is [id, result].
++pub fn done(value: &Value) {
++    match serde_json::from_value::<(String, String)>(value.clone()) {
++        Ok((id, result)) => {
++            if let Some(sender) = waiting().remove(&id) {
++                sender.send(result).ok(); // Nobody waits for it any more
++            }
++        }
++        Err(e) => eprintln!("StremBloom: a wrong answer from the page: {e}"),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::Report;
++
++    const GOOD: &str = r#"{"id":"a","type":"series","meta":"tt1","video":"tt1:1:2","link":"http://127.0.0.1:11470/a/0","time":1,"duration":2,"played":1,"finished":true}"#;
++
++    #[test]
++    fn only_whole_reports() {
++        assert!(Report::parse(GOOD).is_ok());
++        for wrong in [
++            GOOD.replace("\"id\":\"a\"", "\"id\":\"\""),
++            GOOD.replace("tt1:1:2", &"x".repeat(201)),
++            GOOD.replace("\"duration\":2", "\"duration\":0"),
++            GOOD.replace("\"time\":1", "\"time\":-1"),
++            GOOD.replace("\"finished\":true", "\"finished\":1"),
++            GOOD.replace('}', ",\"more\":1}"),
++            String::new(),
++            "[]".to_string(),
++        ] {
++            assert!(Report::parse(&wrong).is_err(), "{wrong}");
++        }
++    }
++}
 diff --git a/src/stremio_app/stremio_player/player.rs b/src/stremio_app/stremio_player/player.rs
 index a815245..1f91fd1 100644
 --- a/src/stremio_app/stremio_player/player.rs

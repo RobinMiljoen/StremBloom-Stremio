@@ -30,10 +30,10 @@ done
 
 # The same scripts for Stremio's page as on Linux, straight from those patches.
 ours=$dir/src/stremio_app/strembloom
-for name in settings:0007-find-settings open_in:0008-open-in-syncbloom; do
-    git -C "$dir" apply --whitespace=nowarn --include="src/app/ipc/${name%%:*}.js" "$root/patches/${name#*:}.patch"
-    mv "$dir/src/app/ipc/${name%%:*}.js" "$ours/"
+for patch in 0007-find-settings 0008-open-in-syncbloom 0010-watched-in-syncbloom; do
+    git -C "$dir" apply --whitespace=nowarn --include='src/app/ipc/*.js' "$root/patches/$patch.patch"
 done
+mv "$dir"/src/app/ipc/*.js "$ours/"
 rmdir "$dir/src/app/ipc" "$dir/src/app"
 cp VERSION "$dir/strembloom-version.txt"
 cp shaders/anime-glow.glsl "$dir/"

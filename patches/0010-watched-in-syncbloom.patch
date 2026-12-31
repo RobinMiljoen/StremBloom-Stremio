@@ -1,0 +1,447 @@
+diff --git a/src/app/imp.rs b/src/app/imp.rs
+index a0fd98e..f906e58 100644
+--- a/src/app/imp.rs
++++ b/src/app/imp.rs
+@@ -16,6 +16,7 @@ use crate::{
+         open_in,
+         tray::Tray,
+         video::Video,
++        watched,
+         webview::WebView,
+         window::Window,
+     },
+@@ -27,7 +28,9 @@ const PRELOAD_SCRIPT: &str = concat!(
+     "\n",
+     include_str!("ipc/settings.js"),
+     "\n",
+-    include_str!("ipc/open_in.js")
++    include_str!("ipc/open_in.js"),
++    "\n",
++    include_str!("ipc/watched.js")
+ );
+ 
+ #[derive(Properties, Default)]
+@@ -88,6 +91,7 @@ impl ApplicationImpl for Application {
+         webview.load_uri(&startup_url);
+         webview.inject_script(PRELOAD_SCRIPT, &startup_url);
+         webview.dev_mode(dev_mode);
++        watched::listen(&webview);
+ 
+         let window = Window::new(&app);
+         window.set_property("decorations", self.decorations.get());
+@@ -219,6 +223,7 @@ impl ApplicationImpl for Application {
+                                 window.open_uri(address);
+                             }
+                         }
++                        IpcEvent::Watched((id, result)) => watched::done(&id, result),
+                         IpcEvent::Discord(event) => match event {
+                             IpcEventDiscord::Connect => {
+                                 let connected = discord.connect();
+diff --git a/src/app/ipc/event.rs b/src/app/ipc/event.rs
+index 8091e12..2eb83f0 100644
+--- a/src/app/ipc/event.rs
++++ b/src/app/ipc/event.rs
+@@ -29,6 +29,7 @@ pub enum IpcEvent {
+     ShowPreferences,
+     FindApps,
+     OpenIn((String, String)),
++    Watched((String, String)),
+     Fullscreen(bool),
+     InterfaceScale(u16),
+     Visibility(bool),
+diff --git a/src/app/ipc/open_in.js b/src/app/ipc/open_in.js
+index d540e64..8664fc7 100644
+--- a/src/app/ipc/open_in.js
++++ b/src/app/ipc/open_in.js
+@@ -45,8 +45,15 @@
+                 event.preventDefault();
+                 event.stopPropagation();
+                 const link = getLink(copyItem);
+-                if (link) send('strembloom-open-in', [scheme, link]);
+-                else console.error(`${label}: Stremio gave no link`);
++                if (!link) {
++                    console.error(`${label}: Stremio gave no link`);
++                    return;
++                }
++                // With the film or episode in it (watched.js). Without that it still plays.
++                window.strembloomMark(link).catch((error) => {
++                    console.error(`${label}: Stremio did not say which video this is:`, error);
++                    return link;
++                }).then((marked) => send('strembloom-open-in', [scheme, marked]));
+             };
+             item.addEventListener('click', open);
+             item.addEventListener('keydown', (event) => {
+diff --git a/src/app/ipc/request.rs b/src/app/ipc/request.rs
+index 43e5f12..84be299 100644
+--- a/src/app/ipc/request.rs
++++ b/src/app/ipc/request.rs
+@@ -160,6 +160,13 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
+ 
+                                 Ok(IpcEvent::OpenIn(app_and_link))
+                             }
++                            "strembloom-watched" => {
++                                let id_and_result: (String, String) =
++                                    serde_json::from_value(data)
++                                        .map_err(|_| "Invalid strembloom-watched arguments")?;
++
++                                Ok(IpcEvent::Watched(id_and_result))
++                            }
+                             "discord-connect" => Ok(IpcEvent::Discord(IpcEventDiscord::Connect)),
+                             "discord-disconnect" => {
+                                 Ok(IpcEvent::Discord(IpcEventDiscord::Disconnect))
+diff --git a/src/app/ipc/watched.js b/src/app/ipc/watched.js
+new file mode 100644
+index 0000000..05d5a8b
+--- /dev/null
++++ b/src/app/ipc/watched.js
+@@ -0,0 +1,149 @@
++// SyncBloom tells what was watched there, and this puts it in Stremio as if it was played here: watched, the next
++// episode, and the time. Stremio's own player model does the counting, so it goes to your account like always.
++// Trackers such as animeo have no message for "finished": they count an episode when its subtitles are asked for.
++(() => {
++    const OPENED = 'strembloom-opened'; // The sources that were opened in SyncBloom, newest last
++    const DONE = 'strembloom-watched'; // What is already in Stremio, so that nothing counts twice
++    const KEEP = 50;
++    const ANSWER_TIME = 20000;
++
++    const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
++    const load = (name) => JSON.parse(localStorage.getItem(name) ?? '[]');
++    const save = (name, list) => localStorage.setItem(name, JSON.stringify(list.slice(-KEEP)));
++    const inPlayer = () => location.hash.startsWith('#/player');
++
++    const keyOf = (link) => new URL(link).pathname.toLowerCase().replace(/\/$/, '');
++
++    // Adds the film or episode to the link, so that every SyncBloom in the room knows what it is.
++    // Only for videos of Stremio's own server: another site could refuse a changed link.
++    window.strembloomMark = async (link) => {
++        if (!/^http:\/\/127\.0\.0\.1:11470\/[0-9a-f]{40}\/\d+(?=[/?]|$)/i.test(link)) return link;
++        const { selected, streams = [] } = await window.core.getState('meta_details');
++        if (!selected?.streamPath) return link;
++
++        const stream = streams
++            .flatMap(({ content }) => (content?.type === 'Ready' ? content.content : []))
++            .find(({ deepLinks }) => deepLinks?.externalPlayer?.streaming === link);
++        if (stream) {
++            const key = keyOf(link);
++            save(OPENED, [...load(OPENED).filter((item) => item.key !== key), { key, stream }]);
++        }
++        const { type, id } = selected.metaPath;
++        const mark = [type, id, selected.streamPath.id].map(encodeURIComponent).join('/');
++        const [address, rest] = link.split(/\?(.*)/s);
++        return `${address}?stremio=${encodeURIComponent(mark)}${rest ? `&${rest}` : ''}`; // First: long links get cut at the end
++    };
++
++    const supports = ({ manifest }, name, type, id) => {
++        const resource = manifest.resources.find((item) => (item.name ?? item) === name);
++        if (!resource) return false;
++        const types = resource.types ?? manifest.types;
++        const prefixes = resource.idPrefixes ?? manifest.idPrefixes;
++        return types.includes(type) && (!prefixes?.length || prefixes.some((prefix) => id.startsWith(prefix)));
++    };
++
++    // The answer of an add-on, or null if there was none
++    const ask = async ({ transportUrl, manifest }, name, type, id) => {
++        const address = transportUrl.replace(/\/manifest\.json$/, `/${name}/${type}/${encodeURIComponent(id)}.json`);
++        try {
++            const answer = await fetch(address, { signal: AbortSignal.timeout(ANSWER_TIME) });
++            if (answer.ok) return await answer.json();
++            console.error(`StremBloom: ${manifest.name} answered ${answer.status}`); // Not the address: it can hold your login
++        } catch (error) {
++            console.error(`StremBloom: ${manifest.name} did not answer (${error.name})`);
++        }
++        return null;
++    };
++
++    const dispatch = (action, args) => window.core.dispatch({ action: 'Player', args: { action, args } }, 'player');
++
++    const putInStremio = async (report, addons) => {
++        const { type, meta, video, link, played, finished } = report;
++        const metaAddon = addons.find((addon) => supports(addon, 'meta', type, meta));
++        if (!metaAddon) return 'no';
++        // First look if this episode exists: loading a wrong one would already change the time in Stremio.
++        const found = await ask(metaAddon, 'meta', type, meta);
++        if (!found?.meta) return found ? 'no' : 'later';
++        const { videos = [] } = found.meta;
++        if (videos.length ? !videos.some(({ id }) => id === video) : video !== meta) return 'no';
++
++        const byStream = addons.filter((addon) => supports(addon, 'stream', type, video));
++        const streamAddon = byStream.find(({ flags }) => !flags?.official) ?? byStream[0] ?? metaAddon;
++        const [, infoHash, fileIdx] = new URL(link).pathname.split('/');
++        const stream = load(OPENED).find(({ key }) => key === keyOf(link))?.stream
++            ?? { infoHash: infoHash.toLowerCase(), fileIdx: Number(fileIdx), announce: new URL(link).searchParams.getAll('tr') };
++
++        const isOurs = (player) => !inPlayer()
++            && player.selected?.streamRequest?.path.id === video && player.selected.metaRequest?.path.id === meta;
++        const path = (resource, id) => ({ resource, type, id, extra: [] });
++        await window.core.dispatch({
++            action: 'Load',
++            args: {
++                model: 'Player',
++                args: {
++                    stream,
++                    streamRequest: { base: streamAddon.transportUrl, path: path('stream', video) },
++                    metaRequest: { base: metaAddon.transportUrl, path: path('meta', meta) },
++                    subtitlesPath: null,
++                },
++            },
++        }, 'player');
++
++        let player;
++        const end = Date.now() + ANSWER_TIME;
++        do {
++            await pause(100);
++            player = await window.core.getState('player');
++            if (!isOurs(player)) return 'later'; // Someone started a video in Stremio itself: leave that alone
++        } while (player.metaItem?.type === 'Loading' && Date.now() < end);
++
++        let result = 'later';
++        if (player.metaItem?.type === 'Ready' && player.libraryItem) {
++            const duration = Math.round(report.duration);
++            const time = finished ? duration : Math.min(Math.round(report.time), duration);
++            // Stremio calls it watched after 70% was really played. Who came in late and saw the end did finish it.
++            const { state } = player.libraryItem;
++            const before = state.video_id === video ? state.timeWatched ?? 0 : 0;
++            const missing = finished ? duration * 0.75 - before : 0;
++            const start = Math.max(0, Math.round(time - Math.max(played, missing)));
++            const at = (moment) => ({ time: moment, duration, device: 'SyncBloom' });
++            await dispatch('Seek', at(start));
++            await dispatch('TimeChanged', at(start));
++            await dispatch('TimeChanged', at(time));
++            if (finished) await dispatch('Ended');
++            result = 'ok';
++        }
++        if (isOurs(await window.core.getState('player'))) await window.core.dispatch({ action: 'Unload' }, 'player');
++        return result;
++    };
++
++    const tellTrackers = async ({ type, video }, addons) => {
++        const trackers = addons.filter((addon) => !addon.flags?.official && supports(addon, 'subtitles', type, video));
++        const answers = await Promise.all(trackers.map((addon) => ask(addon, 'subtitles', type, video)));
++        return answers.every(Boolean);
++    };
++
++    // 'ok', 'later' (try again), or 'no' (Stremio does not know this video)
++    const handle = async (report) => {
++        if (!window.core || inPlayer()) return 'later';
++        const { profile } = await window.core.getState('ctx');
++        if (!load(DONE).includes(report.id)) {
++            const result = await putInStremio(report, profile.addons);
++            if (result !== 'ok') return result;
++            if (report.finished) save(DONE, [...load(DONE), report.id]);
++        }
++        return !report.finished || await tellTrackers(report, profile.addons) ? 'ok' : 'later';
++    };
++
++    let last = Promise.resolve(); // One at a time: there is one player model
++    window.strembloomWatched = (report) => {
++        last = last.then(() => handle(report)).catch((error) => {
++            console.error('StremBloom: what was watched is not in Stremio yet:', error);
++            return 'later';
++        }).then((result) => {
++            window.ipc.postMessage(JSON.stringify({ type: 6, args: ['strembloom-watched', [report.id, result]] }));
++            return result;
++        });
++        return last;
++    };
++})();
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 2dd7bbf..609de6e 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -9,6 +9,7 @@ mod open_in;
+ mod tray;
+ mod update;
+ mod video;
++mod watched;
+ mod webview;
+ mod window;
+ 
+diff --git a/src/app/watched.rs b/src/app/watched.rs
+new file mode 100644
+index 0000000..4b4ea5c
+--- /dev/null
++++ b/src/app/watched.rs
+@@ -0,0 +1,159 @@
++//! SyncBloom tells here what was watched there, so that Stremio knows it too (ipc/watched.js).
++//! Over a socket that only programs of this user can reach: a website can't say that something was watched.
++
++use std::{cell::RefCell, collections::HashMap, env, fs, io, path::PathBuf, time::Duration};
++
++use anyhow::{Context, Result, ensure};
++use gtk::glib::{self, WeakRef, object::ObjectExt};
++use serde::{Deserialize, Serialize};
++use tokio::{
++    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
++    net::{UnixListener, UnixStream},
++    sync::oneshot,
++    time::timeout,
++};
++use tracing::error;
++
++use crate::{
++    app::{config::APP_ID, webview::WebView},
++    spawn_local,
++};
++
++const MAX_LENGTH: u64 = 32 * 1024;
++const READ_TIME: Duration = Duration::from_secs(5);
++/// The page first asks add-ons about the video, and reports wait for each other.
++const PAGE_TIME: Duration = Duration::from_secs(90);
++
++thread_local! {
++    static WAITING: RefCell<HashMap<String, oneshot::Sender<String>>> = RefCell::default();
++}
++
++/// What was watched. Times are in milliseconds.
++#[derive(Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Report {
++    id: String,
++    r#type: String,
++    meta: String,
++    video: String,
++    link: String,
++    time: f64,
++    duration: f64,
++    played: f64,
++    finished: bool,
++}
++
++impl Report {
++    fn parse(text: &str) -> Result<Self> {
++        let report: Self = serde_json::from_str(text)?;
++        ensure!(
++            [&report.id, &report.r#type, &report.meta, &report.video]
++                .iter()
++                .all(|text| (1..=200).contains(&text.len())),
++            "a name is empty or too long"
++        );
++        ensure!(
++            report.duration > 0.0 && report.time >= 0.0 && report.played >= 0.0,
++            "a time is wrong"
++        );
++        Ok(report)
++    }
++}
++
++/// In the folder that Flatpak shares between this app and the rest of the PC.
++fn socket_path() -> Result<PathBuf> {
++    let run = env::var_os("XDG_RUNTIME_DIR").context("No XDG_RUNTIME_DIR")?;
++    let app = env::var("FLATPAK_ID").unwrap_or_else(|_| APP_ID.to_string());
++    let folder = PathBuf::from(run).join("app").join(app);
++    fs::create_dir_all(&folder)?;
++    Ok(folder.join("watched"))
++}
++
++fn bind() -> Result<UnixListener> {
++    let path = socket_path()?;
++    // Left behind by the last time. There is only one StremBloom: GTK sees to that.
++    match fs::remove_file(&path) {
++        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
++        _ => Ok(UnixListener::bind(path)?),
++    }
++}
++
++pub fn listen(webview: &WebView) {
++    let listener = match bind() {
++        Ok(listener) => listener,
++        Err(e) => return error!("SyncBloom can't tell what was watched: {e}"),
++    };
++    let webview = webview.downgrade();
++    spawn_local!(async move {
++        loop {
++            match listener.accept().await {
++                Ok((stream, _)) => {
++                    let webview = webview.clone();
++                    spawn_local!(async move {
++                        if let Err(e) = answer(stream, webview).await {
++                            error!("Failed to handle what was watched in SyncBloom: {e}");
++                        }
++                    });
++                }
++                Err(e) => {
++                    error!("Failed to listen to SyncBloom: {e}");
++                    glib::timeout_future(READ_TIME).await;
++                }
++            }
++        }
++    });
++}
++
++async fn answer(stream: UnixStream, webview: WeakRef<WebView>) -> Result<()> {
++    let (reader, mut writer) = stream.into_split();
++    let mut line = String::new();
++    let mut reader = BufReader::new(reader.take(MAX_LENGTH));
++    timeout(READ_TIME, reader.read_line(&mut line)).await??;
++    let report = Report::parse(&line)?;
++    let webview = webview.upgrade().context("The window is gone")?;
++
++    let (sender, receiver) = oneshot::channel();
++    WAITING.with_borrow_mut(|waiting| waiting.insert(report.id.clone(), sender));
++    webview.show_watched(&serde_json::to_string(&report)?);
++    let result = match timeout(PAGE_TIME, receiver).await {
++        Ok(Ok(result)) => result,
++        _ => "later".to_string(), // The page is not there yet, or it is busy
++    };
++    WAITING.with_borrow_mut(|waiting| waiting.remove(&report.id));
++    // SyncBloom may be closed by now. Then there is nobody to tell.
++    match writer.write_all(format!("{result}\n").as_bytes()).await {
++        Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(e.into()),
++        _ => Ok(()),
++    }
++}
++
++/// The page is done with a report.
++pub fn done(id: &str, result: String) {
++    if let Some(sender) = WAITING.with_borrow_mut(|waiting| waiting.remove(id)) {
++        sender.send(result).ok(); // Nobody waits for it any more
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::Report;
++
++    const GOOD: &str = r#"{"id":"a","type":"series","meta":"tt1","video":"tt1:1:2","link":"http://127.0.0.1:11470/a/0","time":1,"duration":2,"played":1,"finished":true}"#;
++
++    #[test]
++    fn only_whole_reports() {
++        assert!(Report::parse(GOOD).is_ok());
++        for wrong in [
++            GOOD.replace("\"id\":\"a\"", "\"id\":\"\""),
++            GOOD.replace("tt1:1:2", &"x".repeat(201)),
++            GOOD.replace("\"duration\":2", "\"duration\":0"),
++            GOOD.replace("\"time\":1", "\"time\":-1"),
++            GOOD.replace("\"finished\":true", "\"finished\":1"),
++            GOOD.replace("}", ",\"more\":1}"),
++            String::new(),
++            "[]".to_string(),
++        ] {
++            assert!(Report::parse(&wrong).is_err(), "{wrong}");
++        }
++    }
++}
+diff --git a/src/app/webview/mod.rs b/src/app/webview/mod.rs
+index a7ae0b8..9fad10f 100644
+--- a/src/app/webview/mod.rs
++++ b/src/app/webview/mod.rs
+@@ -131,6 +131,19 @@ impl WebView {
+             });
+     }
+ 
++    /// Gives what was watched in SyncBloom to our part of the page (ipc/watched.js). `report` is JSON.
++    pub fn show_watched(&self, report: &str) {
++        let script = format!("void window.strembloomWatched?.({report})");
++
++        self.imp()
++            .webview
++            .evaluate_javascript(&script, None, None, Cancellable::NONE, |result| {
++                if let Err(e) = result {
++                    error!("Failed to pass on what was watched: {e}");
++                }
++            });
++    }
++
+     pub fn connect_ipc<T: Fn(WebView, &str) + 'static>(&self, callback: T) {
+         let widget = self.imp();
+         let webview = self;

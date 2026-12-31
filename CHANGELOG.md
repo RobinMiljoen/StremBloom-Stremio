@@ -2,6 +2,9 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.3.2
+- **The Update button** now appears within seconds of opening StremGlow. Before, it took half an hour.
+
 ## 0.3.1
 - Nothing new in the app. This is the first version you can get with the Update button, made to try that for real.
 

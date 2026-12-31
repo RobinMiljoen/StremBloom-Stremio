@@ -44,10 +44,18 @@ index 1d38f66..013e0b1 100644
 +    </releases>
  </component>
 diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
-index b75da0d..b06d99e 100644
+index b75da0d..6afa639 100644
 --- a/flatpak/com.stremio.Stremio.Devel.json
 +++ b/flatpak/com.stremio.Stremio.Devel.json
-@@ -71,6 +71,7 @@
+@@ -63,6 +63,7 @@
+             "post-install": [
+                 "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
+                 "install -Dm644 data/stremio-server.txt -t /app/share/stremio/",
++                "install -Dm644 data/stremglow-version.txt -t /app/share/stremio/",
+                 "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
+                 "install -Dm755 data/stremio.sh /app/bin/stremio",
+                 "mkdir -p /app/etc/fonts",
+@@ -71,6 +72,7 @@
                  "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
                  "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremGlow/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
                  "install -Dm644 data/stremglow.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
@@ -85,12 +93,15 @@ index 95cb51b..e9a9513 100644
 +}
 diff --git a/src/app/update.rs b/src/app/update.rs
 new file mode 100644
-index 0000000..564c73a
+index 0000000..eca93cc
 --- /dev/null
 +++ b/src/app/update.rs
-@@ -0,0 +1,103 @@
-+//! The Update button in the title bar. Flatpak looks for a new StremGlow in the place it was installed
-+//! from, asks the user, and installs it. The new version starts the next time StremGlow is opened.
+@@ -0,0 +1,155 @@
++//! The Update button in the title bar. When StremGlow opens, it reads the newest version number from our
++//! page. Flatpak asks the user and installs it, and also looks by itself, but only every half hour.
++//! The new version starts the next time StremGlow is opened.
++
++use std::ffi::OsStr;
 +
 +use adw::prelude::*;
 +use ashpd::flatpak::{
@@ -98,10 +109,16 @@ index 0000000..564c73a
 +    update_monitor::{UpdateMonitor, UpdateOptions, UpdateStatus},
 +};
 +use futures_util::StreamExt;
-+use gtk::glib::{self, clone};
++use gtk::{
++    gio,
++    glib::{self, clone},
++};
 +use tracing::warn;
 +
 +use crate::spawn_local;
++
++const PAGE: &str = "https://robinmiljoen.github.io/StremGlow";
++const OUR_VERSION: &str = "/app/share/stremio/stremglow-version.txt";
 +
 +/// Shows the button once there is something new. Without Flatpak's help it just stays hidden.
 +pub fn watch(button: &gtk::Button) {
@@ -128,6 +145,12 @@ index 0000000..564c73a
 +        clicks.0.try_send(()).ok();
 +    });
 +
++    match is_there_a_newer_one().await {
++        Ok(true) => return offer(&monitor, button, &clicks.1).await,
++        Ok(false) => {}
++        Err(error) => warn!("Could not read the newest version: {error}"),
++    }
++
 +    while let Some(info) = available.next().await {
 +        // Already installed, for example by Discover: only a restart is needed.
 +        if info.local_commit() == info.remote_commit() {
@@ -135,25 +158,62 @@ index 0000000..564c73a
 +            return Ok(());
 +        }
 +
-+        button.set_visible(true);
-+        while clicks.1.recv_async().await.is_ok() {
-+            button.set_sensitive(false);
-+            match install(&monitor, button).await {
-+                Ok(()) => {
-+                    show_done(button);
-+                    return Ok(());
-+                }
-+                Err(error) => {
-+                    warn!("The update failed: {error}");
-+                    button.set_label("Update failed, try again");
-+                    button.set_tooltip_text(Some(&error));
-+                    button.set_sensitive(true);
-+                }
++        return offer(&monitor, button, &clicks.1).await;
++    }
++
++    Ok(())
++}
++
++async fn offer(
++    monitor: &UpdateMonitor,
++    button: &gtk::Button,
++    clicks: &flume::Receiver<()>,
++) -> ashpd::Result<()> {
++    button.set_visible(true);
++    while clicks.recv_async().await.is_ok() {
++        button.set_sensitive(false);
++        match install(monitor, button).await {
++            Ok(()) => {
++                show_done(button);
++                return Ok(());
++            }
++            Err(error) => {
++                warn!("The update failed: {error}");
++                button.set_label("Update failed, try again");
++                button.set_tooltip_text(Some(&error));
++                button.set_sensitive(true);
 +            }
 +        }
 +    }
 +
 +    Ok(())
++}
++
++async fn is_there_a_newer_one() -> anyhow::Result<bool> {
++    let ours = std::fs::read_to_string(OUR_VERSION)?;
++    // Another page is only for tests/update.sh. What Flatpak installs must be signed with our key anyway.
++    let page = std::env::var("STREMGLOW_PAGE").unwrap_or_else(|_| PAGE.to_string());
++    let address = format!("{page}/version.txt");
++    let curl = gio::Subprocess::newv(
++        &[
++            "curl", "-fsS", "--max-time", "20", "--retry", "2", "--max-filesize", "100", &address,
++        ]
++        .map(OsStr::new),
++        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE,
++    )?;
++    let (newest, problem) = curl.communicate_utf8_future(None).await?;
++    anyhow::ensure!(curl.is_successful(), "{}", problem.unwrap_or_default().trim());
++
++    Ok(numbers(&newest.unwrap_or_default())? > numbers(&ours)?)
++}
++
++/// "0.3.10" becomes [0, 3, 10], so that it counts as newer than 0.3.9.
++fn numbers(version: &str) -> anyhow::Result<Vec<u32>> {
++    version
++        .trim()
++        .split('.')
++        .map(|part| Ok(part.parse()?))
++        .collect()
 +}
 +
 +async fn install(monitor: &UpdateMonitor, button: &gtk::Button) -> Result<(), String> {

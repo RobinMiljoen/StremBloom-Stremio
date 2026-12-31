@@ -29,7 +29,7 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 5. For the glow: open the menu at the top right and switch on **Glow for normal video**, or press **Ctrl+G**.
 6. To see the difference: **Compare** in the same menu, or **Ctrl+Shift+G**, also in full screen. Left is the normal picture, right the glow.
 
-**Update:** when there is a new version, a blue button **Update StremGlow** appears in the title bar. Discover and `flatpak update` can do it too. Your login and settings stay. Do you have 0.1.0 or 0.2.0? Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install it again, those could not update yet.
+**Update:** when there is a new version, a blue button **Update StremGlow** appears in the title bar when you open StremGlow. Nothing installs without your click. To know this, StremGlow reads one small file with the newest version number from our page on GitHub each time it opens. It sends nothing about you, but GitHub sees your internet address, like with any website. Discover and `flatpak update` can do it too. Your login and settings stay. Do you have 0.1.0 or 0.2.0? Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install it again, those could not update yet.
 
 ## The options
 In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.

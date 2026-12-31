@@ -29,6 +29,7 @@ IsRuntime=false
 GPGKey=$(base64 --wrap=0 stremglow.gpg)
 RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
 R
+cp VERSION build/site/version.txt   # the app reads this every time it opens
 cat > build/site/index.html <<H
 <!doctype html><meta charset="utf-8"><title>StremGlow</title>
 <p>StremGlow updates come from here. <a href="https://github.com/RobinMiljoen/StremGlow">About StremGlow</a></p>

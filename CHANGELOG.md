@@ -2,6 +2,9 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.3.5
+- **HDR and glow** in Stremio's settings now also shows up when you are logged in. In 0.3.4 it only did without an account.
+
 ## 0.3.4
 - **The settings are easier to find:** "StremGlow: HDR and glow" is in Stremio's own settings menu now, behind the gear. The three lines in the title bar still work too.
 - **What's new** in the menu with the three lines shows what every version changed.

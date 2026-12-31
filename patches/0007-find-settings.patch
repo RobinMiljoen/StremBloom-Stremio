@@ -146,14 +146,18 @@ index 1a056b4..38da193 100644
                      }
 diff --git a/src/app/ipc/settings.js b/src/app/ipc/settings.js
 new file mode 100644
-index 0000000..428d40e
+index 0000000..77794ae
 --- /dev/null
 +++ b/src/app/ipc/settings.js
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,59 @@
 +// Puts "StremGlow: HDR and glow" at the top of the menu in Stremio's own settings. It opens our Preferences.
 +// If Stremio changes that menu so that we can't find it, nothing is added. Our Preferences are always in the title bar.
 +(() => {
 +    const ID = 'stremglow-settings';
++    // Not the row with your account: that is above the groups, and links here only for who is logged in.
++    const LINK = 'nav a[href^="#/settings/"]:not([href="#/settings/account"])';
++
++    let complained = false;
 +
 +    const open = () => {
 +        window.ipc.postMessage(JSON.stringify({ type: 6, args: [ID] }));
@@ -163,10 +167,14 @@ index 0000000..428d40e
 +        if (!location.hash.startsWith('#/settings') || document.getElementById(ID)) return;
 +
 +        // Copies of Stremio's own group and item, so that ours looks the same in every theme.
-+        const item = document.querySelector('nav a[href^="#/settings/"]:not([aria-current])');
-+        const firstGroup = document.querySelector('nav a[href^="#/settings/"]')?.parentElement;
++        const item = document.querySelector(`${LINK}:not([aria-current])`);
++        const firstGroup = document.querySelector(LINK)?.parentElement;
 +        const label = firstGroup?.firstElementChild;
-+        if (!item?.lastElementChild || !label || label.contains(item)) return;
++        if (!item?.lastElementChild || !label || label.contains(item)) {
++            if (firstGroup && !complained) console.error('StremGlow: the settings menu of Stremio looks different');
++            complained ||= Boolean(firstGroup);
++            return;
++        }
 +
 +        const ourGroup = firstGroup.cloneNode(false);
 +        ourGroup.id = ID;

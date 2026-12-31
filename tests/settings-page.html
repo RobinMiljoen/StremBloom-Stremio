@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Settings menu, logged in</title>
+<!-- The menu of Stremio's settings as someone who is logged in gets it (Menu.tsx and AccountRow.tsx of stremio-web):
+     the row with the account links to #/settings/account and is not in a group. For tests/settings.sh.
+     It comes a moment later, like in Stremio. -->
+<style>body { background: #0c0b20; color: white; font: 16px sans-serif } a { display: block; padding: 8px; color: white } svg { width: 16px }</style>
+<h3 id="result">NO ITEM</h3>
+<div id="app"></div>
+<script>
+const item = (id, now = '') => `<a href="#/settings/${id}" title="${id}" ${now}><svg viewBox="0 0 512 512"></svg><div>${id}</div></a>`;
+setTimeout(() => {
+    document.getElementById('app').innerHTML = `<nav aria-label="Settings">
+        <a href="#/settings/account" data-page="account" title="someone"><div>S</div><div><div>Account</div><div>someone</div></div></a>
+        <label><input placeholder="Search settings"></label>
+        <div><div>Preferences</div>${item('interface', 'aria-current="page"')}${item('player')}</div>
+        <div><div>Help</div>${item('help')}</div></nav>`;
+    setTimeout(() => {
+        const ours = document.querySelector('nav [role=button]');
+        const right = ours?.parentElement.nextElementSibling?.textContent.startsWith('Preferences') && document.querySelectorAll('nav [role=button]').length === 1;
+        document.getElementById('result').textContent = right ? 'OK: one item, above Preferences' : 'WRONG';
+        fetch('/result?' + (right ? 'ok' : 'WRONG'));
+        ours?.click();
+    }, 1500);
+}, 1000);
+</script>

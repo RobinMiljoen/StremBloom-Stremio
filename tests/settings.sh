@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Our item in Stremio's own settings menu, and What's new, on an invisible screen: opens the settings page,
-# clicks "HDR and glow", closes our window, and opens What's new from the title bar. Look at the four pictures.
+# clicks "HDR and glow", closes our window, and opens What's new from the title bar. Look at the pictures.
+# Then the same menu as someone who is logged in gets it (settings-page.html), which must open Preferences too.
 # It has its own Flatpak folder, your own StremGlow is not touched. Close StremGlow first (they share a port).
 # Needs scripts/build.sh first, KDE, Xwayland and libXtst, and the GNOME 50 runtime for the whole system.
 # Use: tests/settings.sh folder
@@ -9,7 +10,9 @@ cd "$(dirname "$0")/.."
 export ID=io.github.robinmiljoen.StremGlow T SHOTS=${1:?folder for pictures}; T=$(mktemp -d)
 if curl -s -o /dev/null --max-time 2 http://127.0.0.1:11470/settings; then echo "A Stremio is open, stopped."; rmdir "$T"; exit 1; fi
 run=$(mktemp -d "/run/user/$(id -u)/sg-set.XXXX")
+web=
 clean() {
+    [ -z "$web" ] || kill "$web" || true
     for p in /proc/[0-9]*; do
         p=${p#/proc/}; [ "$p" = $$ ] && continue
         if tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qxF "XDG_RUNTIME_DIR=$run"; then kill "$p" || true; fi
@@ -36,6 +39,8 @@ else:
     for down in (1, 0): t.XTestFakeButtonEvent(d, 1, down, 0); x.XSync(d, 0); time.sleep(.1)
 P
 mkdir -p "$T/home/.config" "$T/c" "$SHOTS"
+port=$((22000 + RANDOM % 900)); export LOGGED_IN=http://127.0.0.1:$port/settings-page.html
+python3 -m http.server "$port" --bind 127.0.0.1 --directory tests > "$T/web.log" 2>&1 & web=$!
 cat > "$T/in.sh" <<'I'
 export DISPLAY=:87
 Xwayland :87 -geometry 1280x800 -ac > /dev/null 2>&1 &
@@ -44,13 +49,18 @@ flatpak run --user --nosocket=wayland --socket=x11 --env=GDK_BACKEND=x11 --env=R
     -c "export XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/data GSETTINGS_BACKEND=keyfile; exec stremio --url 'http://127.0.0.1:11470/proxy/d=https%3A%2F%2Fweb.stremio.com/#/settings'" > "$T/app.log" 2>&1 &
 app=$!
 shot() { DISPLAY= spectacle -b -n -f -o "$SHOTS/$1.png" 2>/dev/null; }
-sleep 13; shot 1-menu
+sleep 12; shot 1-menu
 python3 "$T/x.py" ${ITEM:-200 306}; sleep 2; shot 2-clicked
 python3 "$T/x.py" esc; sleep 1
 python3 "$T/x.py" 1186 20; sleep 1; shot 3-title-menu
 python3 "$T/x.py" ${NEWS:-1090 180}; sleep 2; shot 4-news
 kill -0 $app && echo "ok    the app kept running" || echo "WRONG the app stopped"
+flatpak kill "$ID"; sleep 1
+flatpak run --user --nosocket=wayland --socket=x11 --env=GDK_BACKEND=x11 --env=HOME="$T/home" --filesystem="$T" --command=sh "$ID" \
+    -c "export XDG_CONFIG_HOME=$T/home/.config XDG_DATA_HOME=$T/home/data GSETTINGS_BACKEND=keyfile; exec stremio --url '$LOGGED_IN#/settings'" > /dev/null 2>&1 &
+for _ in {1..12}; do grep -q '/result?' "$T/web.log" && break; sleep 1; done; sleep 1; shot 5-logged-in
 I
 XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
-    timeout -k 2 45 dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgs --exit-with-session "bash $T/in.sh" 2> /dev/null || true
+    timeout -k 2 55 dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgs --exit-with-session "bash $T/in.sh" 2> /dev/null || true
+if grep -q '/result?ok' "$T/web.log"; then echo "ok    logged in: one item, above Preferences"; else echo "WRONG logged in: the item is not there"; fi
 sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|stremglow-changelog|preferences' | sort | uniq -c | cut -c1-220 | head -10 || true

@@ -69,6 +69,11 @@ Your normal Stremio is not touched.
 - **You want to share a log:** read it first. A log made with `RUST_LOG` can hold links you watched and IP addresses. Without it, almost nothing is logged.
 - **Videos do not load:** close your other Stremio, they share the part that loads videos.
 
+## Found a bug, or have an idea?
+Please tell us! [Open an issue](https://github.com/RobinMiljoen/StremBloom-Stremio/issues/new) for anything: a bug, a feature you miss, or something that could be easier or clearer. Small things are welcome too. You only need a free GitHub account.
+
+For a bug, please write what you did, what happened, your version of StremBloom, and if you use Windows or Linux. If it is about the picture: also your graphics card and screen. Issues are public, so leave out personal things, such as your login and links you watched.
+
 ## For mpv and Syncplay
 Copy `mpv/glow.conf` and `shaders/anime-glow.glsl` to `~/.config/mpv/glow/`, then:
 ```bash

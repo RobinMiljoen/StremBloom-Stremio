@@ -102,9 +102,23 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Server: String;
+  Tries: Integer;
 begin
   if (CurUninstallStep = usUninstall) and LinksAreOurs then
     RegDeleteKeyIncludingSubkeys(HKCU, LinkKey);
+  if CurUninstallStep = usPostUninstall then
+  begin
+    { Seen in a test: this one can still be held for a moment by a StremBloom that was just closed }
+    Server := ExpandConstant('{app}\server.js');
+    Tries := 0;
+    while FileExists(Server) and not DeleteFile(Server) and (Tries < 20) do
+    begin
+      Sleep(250);
+      Tries := Tries + 1;
+    end;
+  end;
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
     if MsgBox('Also remove your login and options? The normal Stremio keeps its own.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     begin

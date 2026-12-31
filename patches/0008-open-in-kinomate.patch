@@ -1,0 +1,302 @@
+diff --git a/src/app/imp.rs b/src/app/imp.rs
+index f044811..a0fd98e 100644
+--- a/src/app/imp.rs
++++ b/src/app/imp.rs
+@@ -13,6 +13,7 @@ use crate::{
+             event::{IpcEvent, IpcEventDiscord, IpcEventMpv},
+         },
+         mpris::Mpris,
++        open_in,
+         tray::Tray,
+         video::Video,
+         webview::WebView,
+@@ -24,7 +25,9 @@ use crate::{
+ const PRELOAD_SCRIPT: &str = concat!(
+     include_str!("ipc/preload.js"),
+     "\n",
+-    include_str!("ipc/settings.js")
++    include_str!("ipc/settings.js"),
++    "\n",
++    include_str!("ipc/open_in.js")
+ );
+ 
+ #[derive(Properties, Default)]
+@@ -203,6 +206,19 @@ impl ApplicationImpl for Application {
+                         IpcEvent::ShowPreferences => {
+                             app.activate_action("show-preferences", None);
+                         }
++                        IpcEvent::FindApps => {
++                            spawn_local!(async move {
++                                match open_in::installed().await {
++                                    Ok(apps) => webview.show_apps(&apps),
++                                    Err(e) => error!("Failed to find other apps: {e}"),
++                                }
++                            });
++                        }
++                        IpcEvent::OpenIn((scheme, link)) => {
++                            if let Some(address) = open_in::address(&scheme, &link) {
++                                window.open_uri(address);
++                            }
++                        }
+                         IpcEvent::Discord(event) => match event {
+                             IpcEventDiscord::Connect => {
+                                 let connected = discord.connect();
+diff --git a/src/app/ipc/event.rs b/src/app/ipc/event.rs
+index df15036..8091e12 100644
+--- a/src/app/ipc/event.rs
++++ b/src/app/ipc/event.rs
+@@ -27,6 +27,8 @@ pub enum IpcEvent {
+     Ready,
+     Quit,
+     ShowPreferences,
++    FindApps,
++    OpenIn((String, String)),
+     Fullscreen(bool),
+     InterfaceScale(u16),
+     Visibility(bool),
+diff --git a/src/app/ipc/open_in.js b/src/app/ipc/open_in.js
+new file mode 100644
+index 0000000..c08e964
+--- /dev/null
++++ b/src/app/ipc/open_in.js
+@@ -0,0 +1,76 @@
++// Puts "Open in Kinomate" in the right-click menu of a source, above "Copy stream link", if that app is on this PC.
++// If Stremio changes that menu so that we can't find it, nothing is added.
++(() => {
++    let apps = [];
++
++    const send = (...args) => window.ipc.postMessage(JSON.stringify({ type: 6, args }));
++
++    // StremGlow calls this with the answer to stremglow-find-apps.
++    window.stremglowApps = (found) => {
++        apps = found;
++        add();
++    };
++
++    // The link is only made when Stremio's own item is clicked. So we click that one, and take the link
++    // before it is copied: what someone copied earlier stays.
++    const getLink = (copyItem) => {
++        let link = null;
++        navigator.clipboard.writeText = (text) => {
++            link = text;
++            return new Promise(() => {}); // No answer, or Stremio says "copied"
++        };
++        try {
++            copyItem.click();
++        } finally {
++            delete navigator.clipboard.writeText;
++        }
++        return link;
++    };
++
++    const add = () => {
++        const copyItem = document.querySelector('[data-link="streaming"]');
++        if (!copyItem?.lastElementChild || copyItem.parentElement.querySelector('[data-open-in]')) return;
++
++        for (const { scheme, name } of apps) {
++            const label = `Open in ${name}`;
++            const item = copyItem.cloneNode(true); // A copy, so that ours looks the same in every theme
++            item.removeAttribute('data-link');
++            item.dataset.openIn = scheme;
++            item.title = label;
++            item.lastElementChild.textContent = label;
++            item.querySelector('svg')?.setAttribute('viewBox', '0 0 512 512');
++            item.querySelector('svg')?.replaceChildren(arrow());
++
++            const open = (event) => {
++                event.preventDefault();
++                event.stopPropagation();
++                const link = getLink(copyItem);
++                if (link) send('stremglow-open-in', [scheme, link]);
++                else console.error(`${label}: Stremio gave no link`);
++            };
++            item.addEventListener('click', open);
++            item.addEventListener('keydown', (event) => {
++                if (event.key === 'Enter') open(event);
++            });
++            copyItem.before(item);
++        }
++    };
++
++    const arrow = () => {
++        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
++        path.setAttribute('d', 'M216 96H96V416H416V296M288 80H432V224M424 88 232 280');
++        path.setAttribute('fill', 'none');
++        path.setAttribute('stroke', 'currentColor');
++        path.setAttribute('stroke-width', '40');
++        path.setAttribute('stroke-linecap', 'round');
++        path.setAttribute('stroke-linejoin', 'round');
++        return path;
++    };
++
++    document.addEventListener('DOMContentLoaded', () => {
++        new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
++        // Asked again at every right-click, so an app that was just installed is there too.
++        document.addEventListener('contextmenu', () => send('stremglow-find-apps'), true);
++        send('stremglow-find-apps');
++    });
++})();
+diff --git a/src/app/ipc/request.rs b/src/app/ipc/request.rs
+index 38da193..c86db0b 100644
+--- a/src/app/ipc/request.rs
++++ b/src/app/ipc/request.rs
+@@ -153,6 +153,13 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
+ 
+                                 Ok(IpcEvent::MediaStatus(data.paused))
+                             }
++                            "stremglow-open-in" => {
++                                let app_and_link: (String, String) =
++                                    serde_json::from_value(data)
++                                        .map_err(|_| "Invalid stremglow-open-in arguments")?;
++
++                                Ok(IpcEvent::OpenIn(app_and_link))
++                            }
+                             "discord-connect" => Ok(IpcEvent::Discord(IpcEventDiscord::Connect)),
+                             "discord-disconnect" => {
+                                 Ok(IpcEvent::Discord(IpcEventDiscord::Disconnect))
+@@ -177,6 +184,7 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
+                             "app-ready" => Ok(IpcEvent::Ready),
+                             "quit" => Ok(IpcEvent::Quit),
+                             "stremglow-settings" => Ok(IpcEvent::ShowPreferences),
++                            "stremglow-find-apps" => Ok(IpcEvent::FindApps),
+                             method => Err(format!("Invalid method: {method}")),
+                         },
+                     }
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index f65e96e..2dd7bbf 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -5,6 +5,7 @@ mod ext;
+ mod imp;
+ mod ipc;
+ mod mpris;
++mod open_in;
+ mod tray;
+ mod update;
+ mod video;
+diff --git a/src/app/open_in.rs b/src/app/open_in.rs
+new file mode 100644
+index 0000000..d122cdb
+--- /dev/null
++++ b/src/app/open_in.rs
+@@ -0,0 +1,86 @@
++//! "Open in ...": sends a video from Stremio's page to another app on this PC that asked for such links.
++
++use ashpd::desktop::open_uri::{OpenURIProxy, SchemeSupportedOptions};
++use serde::Serialize;
++use tracing::error;
++use url::Url;
++
++/// An app that takes links like `kinomate://play?link=...`.
++#[derive(Serialize, Clone, Copy)]
++pub struct OtherApp {
++    scheme: &'static str,
++    name: &'static str,
++}
++
++const APPS: [OtherApp; 1] = [OtherApp {
++    scheme: "kinomate",
++    name: "Kinomate",
++}];
++
++/// The apps from our list that are on this PC.
++pub async fn installed() -> ashpd::Result<Vec<OtherApp>> {
++    let portal = OpenURIProxy::new().await?;
++    let mut found = vec![];
++    for app in APPS {
++        if portal
++            .scheme_supported(app.scheme, SchemeSupportedOptions::default())
++            .await?
++        {
++            found.push(app);
++        }
++    }
++    Ok(found)
++}
++
++/// The address that opens a video in another app. Only apps from our list, and only web links.
++pub fn address(scheme: &str, link: &str) -> Option<String> {
++    let app = APPS.iter().find(|app| app.scheme == scheme);
++    let is_web = Url::parse(link).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
++
++    match app {
++        Some(app) if is_web => {
++            let mut address = Url::parse(&format!("{}://play", app.scheme)).ok()?;
++            address.query_pairs_mut().append_pair("link", link);
++            Some(address.into())
++        }
++        _ => {
++            // Not the link itself: it can hold someone's login for a paid service.
++            error!("Refused to open a link in another app");
++            None
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use url::Url;
++
++    use super::address;
++
++    #[test]
++    fn link_comes_through_whole() {
++        let link =
++            "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0?tr=a%26b&tr=c d#e";
++        let address = Url::parse(&address("kinomate", link).unwrap()).unwrap();
++        assert_eq!(
++            (address.scheme(), address.host_str()),
++            ("kinomate", Some("play"))
++        );
++        let pairs: Vec<_> = address.query_pairs().into_owned().collect();
++        assert_eq!(pairs, [("link".to_string(), link.to_string())]);
++    }
++
++    #[test]
++    fn only_our_apps_and_only_web_links() {
++        for (scheme, link) in [
++            ("file", "https://a.example/x"),
++            ("", "https://a.example/x"),
++            ("kinomate", "file:///etc/passwd"),
++            ("kinomate", "javascript:alert(1)"),
++            ("kinomate", "ftp://a.example/x"),
++            ("kinomate", ""),
++        ] {
++            assert_eq!(address(scheme, link), None, "{scheme} {link}");
++        }
++    }
++}
+diff --git a/src/app/webview/mod.rs b/src/app/webview/mod.rs
+index 5c722a4..2409144 100644
+--- a/src/app/webview/mod.rs
++++ b/src/app/webview/mod.rs
+@@ -14,6 +14,8 @@ use webkit::{
+     UserScriptInjectionTime, prelude::WebViewExt,
+ };
+ 
++use crate::app::open_in::OtherApp;
++
+ const IPC_WORLD: &str = "stremio-ipc";
+ 
+ glib::wrapper! {
+@@ -115,6 +117,20 @@ impl WebView {
+             });
+     }
+ 
++    /// Tells our part of the page (ipc/open_in.js) which other apps can play a video.
++    pub fn show_apps(&self, apps: &[OtherApp]) {
++        let apps = serde_json::to_string(apps).expect("Failed to serialize as JSON string");
++        let script = format!("window.stremglowApps?.({apps})");
++
++        self.imp()
++            .webview
++            .evaluate_javascript(&script, None, None, Cancellable::NONE, |result| {
++                if let Err(e) = result {
++                    error!("Failed to show the other apps: {e}");
++                }
++            });
++    }
++
+     pub fn connect_ipc<T: Fn(WebView, &str) + 'static>(&self, callback: T) {
+         let widget = self.imp();
+         let webview = self;

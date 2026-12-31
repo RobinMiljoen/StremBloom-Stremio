@@ -13,6 +13,8 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 - **The glow** is for video that was never made in HDR. Bright parts get brighter than normal white, dark parts stay as they are. It is an effect (inverse tone mapping): it guesses, and it cannot bring back detail that is not in the video. It switches itself off for real HDR video.
 - **Static** (small dots from compression) is taken out a little while the glow is on.
 
+- **Open in Kinomate:** right-click a source to watch it together with friends in [Kinomate](https://github.com/RobinMiljoen/Kinomate). Only there if Kinomate is on your PC, in a version that can do this.
+
 ## What you need
 - Linux with KDE Plasma 6 on Wayland, and a screen with HDR **switched on** in the system settings. Other desktops are not tested. Without support for HDR colours, the video is shown the normal way.
 - A normal 64-bit PC (x86_64), and `flatpak`.
@@ -72,11 +74,12 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `scripts/site.sh` | Signs it, and makes the page where updates come from |
 | `stremglow.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in Kinomate |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
+| `tests/open-in.sh` | Really clicks Open in Kinomate, and looks if Kinomate opens the video |
 | `tests/player.sh` | Plays a clip in Stremio's own page and player |
 | `tests/update.sh` | Does a real update with the button |
 | `tests/settings.sh` | Clicks our item in Stremio's settings and opens What's new |

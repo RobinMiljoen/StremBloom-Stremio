@@ -209,10 +209,18 @@ def test_glow():
         rising = left[0][1] < 90 and left[-1][1] > 200 and all(a[1] <= b[1] + 2 for a, b in zip(left, left[1:]))
         return [(a[1], b[1]) for a, b in zip(left, right)] if gray and rising else None
 
+    def still():
+        """The rows, once the picture stands still. When the glow starts it is black or half old for a moment."""
+        first = rows()
+        time.sleep(1)
+        second = rows()
+        same = first and second and all(abs(a - b) <= 1 for one, two in zip(first, second) for a, b in zip(one, two))
+        return second if same else None
+
     # This screen has no HDR and shows everything above 80 nits as white. The glow starts at 61 nits, so it shows just below white.
     seen = until(rows, 30)
     ok("the video plays", seen)
-    seen = until(lambda: (lambda both: both if both and max(b - a for a, b in both) >= 5 else None)(rows())) or rows() or seen or []
+    seen = until(lambda: (lambda both: both if both and max(b - a for a, b in both) >= 5 else None)(still())) or rows() or []
     ImageGrab.grab().save(OUT / "glow.png")
     ok("bright parts glow on the right", seen and max(b - a for a, b in seen) >= 5, str(seen))
     ok("dark parts stay the same", seen and all(abs(b - a) <= 3 for a, b in seen if a < 200))

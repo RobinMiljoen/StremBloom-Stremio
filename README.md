@@ -14,6 +14,7 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 - **Static** (small dots from compression) is taken out a little while the glow is on.
 
 - **Open in SyncBloom:** right-click a source to watch it together with friends in [SyncBloom](https://github.com/RobinMiljoen/SyncBloom-Syncplay). Only there if SyncBloom is on your PC, in a version that can do this.
+- **What you watch in SyncBloom counts in Stremio** (SyncBloom 0.9 or newer): how far you were, watched, and the next episode in Continue Watching. Add-ons that keep a list, such as animeo for AniList, hear it when the episode is finished. Open the video with Open in SyncBloom, because a copied link does not say which episode it is.
 
 ## Windows
 You need Windows 10 (version 1809 or newer) or 11, a normal 64-bit PC, and for the glow a screen with HDR **switched on** in Windows (Win+Alt+B).
@@ -91,14 +92,14 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `scripts/site.sh` | Signs it, and makes the page where updates come from |
 | `strembloom.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version" |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version", `0010` what was watched in SyncBloom |
 | `windows/` | Everything for Windows: Stremio's version (`stremio-version.txt`), our changes (`patches/`), `get-stremio.sh`, `build.ps1`, the installer (`installer.iss`) and `test.py`, which uses the installed app |
 | `icon/` | Stremio's logo, the same one in our colours, and the title above (`scripts/make-title.py`) |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
-| `tests/open-in.sh` | Really clicks Open in SyncBloom, and looks if SyncBloom opens the video |
+| `tests/open-in.sh` | Really clicks Open in SyncBloom, and looks if SyncBloom opens the video and if Stremio hears that it was watched |
 | `tests/player.sh` | Plays a clip in Stremio's own page and player |
 | `tests/update.sh` | Does a real update with the button |
 | `tests/settings.sh` | Clicks our item in Stremio's settings and opens What's new |

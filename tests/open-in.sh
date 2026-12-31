@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # "Open in SyncBloom", the whole way on an invisible screen: right-clicks a source of a free film in Stremio's own page,
-# clicks our item, and looks if SyncBloom opens that film in a private room. Not logged in. Look at the pictures too.
+# clicks our item, looks if SyncBloom opens that film in a private room, and if Stremio hears that it was watched. Not logged in. Look at the pictures too.
 # It has its own Flatpak folder, network and settings: your own StremBloom and SyncBloom are not touched and may be open.
 # Needs scripts/build.sh first, KDE, Xwayland, libXtst, pasta, mpv, and the GNOME 50 runtime for the whole system.
 # Use: tests/open-in.sh <SyncBloom's folder> <folder for pictures>
@@ -55,8 +55,19 @@ python3 "$T/x.py" ${SOURCE:-900 380} 3; sleep 2; shot 2-menu
 python3 "$T/x.py" ${ITEM:-900 525} 1
 for _ in {1..20}; do [ -s "$T/asked" ] && break; sleep 0.5; done
 sleep 14; shot 3-start; python3 "$T/x.py" ${JOIN:-165 168} 1
+sleep 4; python3 "$T/x.py" ${PLAY:-124 215} 1  # SyncBloom asks first
 for _ in {1..30}; do grep -q '"tester": {.*"file": {"name"' "$T/friend.log" && break; sleep 1; done
 sleep 3; shot 4-syncbloom
+# What SyncBloom sends when a video is finished (syncplay/watched.py there)
+python3 - > "$T/watched" 2>&1 <<'W'
+import json, os, socket, urllib.parse
+link = urllib.parse.parse_qs(urllib.parse.urlsplit(open(os.environ["T"] + "/asked").readline().strip()).query)["link"][0]
+kind, meta, video = map(urllib.parse.unquote, urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)["stremio"][0].split("/"))
+s = socket.socket(socket.AF_UNIX); s.settimeout(40); s.connect(f"{os.environ['XDG_RUNTIME_DIR']}/app/{os.environ['ID']}/watched")
+s.sendall(json.dumps(dict(id="test", type=kind, meta=meta, video=video, link=link, time=5400000, duration=5700000, played=5400000, finished=True)).encode() + b"\n")
+print(kind, meta, video, s.recv(20).decode().strip())
+W
+shot 5-watched; sleep 1
 I
 XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
     timeout -k 2 85 pasta --config-net -t none -u none -T none -U none -q -- dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgo --exit-with-session "bash $T/in.sh" 2> "$T/screen.log" || true
@@ -64,4 +75,12 @@ sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|Failed|Refus
 if [ "$(grep -cE '^'"$WORD"'://play\?link=http%3A%2F%2F127\.0\.0\.1%3A11470%2F[0-9a-f]{40}%2F[0-9]+' "$T/asked")" = 1 ]; then echo "ok    Linux started SyncBloom with the link"; else echo "WRONG no link"; cat "$T/asked"; exit 1; fi
 link=$(grep -oE '[0-9a-f]{40}%2F[0-9]+' "$T/asked" | head -1 | sed 's/%2F/\//')
 if grep '"tester": {.*"file": {' "$T/friend.log" | grep -q "11470/$link"; then echo "ok    a friend in the room sees that SyncBloom opened it"; else echo "WRONG SyncBloom did not open it"; for f in friend.log friend.out syncbloom.log; do echo "$f:"; tail -n 6 "$T/$f" | cut -c1-400; done; exit 1; fi
+if [ "$(cat "$T/watched")" = "movie tt0063350 tt0063350 ok" ]; then echo "ok    the link says which film it is, and Stremio hears that it is finished"; else echo "WRONG $(cat "$T/watched")"; exit 1; fi
+db=$(find "$T/home/data" -name localstorage.sqlite3 | head -1)
+if python3 - "$db" <<'W'; then echo "ok    it is watched in Stremio"; else echo "WRONG not watched in Stremio"; exit 1; fi
+import json, sqlite3, sys
+library, = sqlite3.connect(sys.argv[1]).execute("select value from ItemTable where key = 'library_recent'").fetchone()
+state = json.loads(library.decode("utf-16-le") if isinstance(library, bytes) else library)["items"]["tt0063350"]["state"]
+sys.exit(state["timesWatched"] != 1 or state["timeOffset"] != 0)
+W
 if grep -q Traceback "$T/syncbloom.log"; then echo "WRONG"; cat "$T/syncbloom.log"; exit 1; fi

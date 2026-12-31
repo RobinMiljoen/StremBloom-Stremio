@@ -2,6 +2,12 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.7.0
+**What you watch in SyncBloom counts in Stremio now,** on Linux and Windows. You need SyncBloom 0.9 or newer.
+- **How far you were, watched, and the next episode:** just as if you played it in Stremio. Use **Open in SyncBloom**, a copied link does not say which episode it is.
+- **AniList and other lists:** add-ons such as animeo hear it when the episode is finished.
+- Switch it off in SyncBloom: **Keep track in Stremio** in its menu.
+
 ## 0.6.0
 **StremBloom is there for Windows too.** Download `StremBloom-Setup.exe`. It installs next to the normal Stremio.
 - **The glow on Windows**, with its strength, Clean up static and Compare. It is in Stremio's settings under **HDR and glow**, and on Ctrl+G and Ctrl+Shift+G. Real HDR video is something Stremio for Windows can do by itself.

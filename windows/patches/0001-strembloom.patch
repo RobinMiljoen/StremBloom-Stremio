@@ -1,0 +1,1450 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index d3d1e9b..c08a5f4 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -35,6 +35,7 @@ winapi = { version = "0.3.9", features = [
+     "objbase",
+     "propidl",
+     "propsys",
++    "shellapi",
+     "winerror",
+     "wtypes",
+ ] }
+diff --git a/build.rs b/build.rs
+index d81f5c7..666ab06 100644
+--- a/build.rs
++++ b/build.rs
+@@ -32,13 +32,17 @@ fn main() {
+     </assembly>
+     "#,
+     );
+-    res.set("FileDescription", "Freedom to Stream");
++    res.set("FileDescription", "StremBloom");
++    res.set("ProductName", "StremBloom");
+     res.set("LegalCopyright", &copyright);
+     res.set("OriginalFilename", &exe_name);
+     res.set_icon_with_id("images/stremio.ico", "MAINICON");
+     res.append_rc_content(r##"SPLASHIMAGE IMAGE "images/stremio.png""##);
+     res.compile().unwrap();
+ 
++    let version = fs::read_to_string("strembloom-version.txt").expect("no strembloom-version.txt");
++    println!("cargo:rustc-env=STREMBLOOM_VERSION={}", version.trim());
++
+     //extract libmpv-2
+     let target = std::env::var("TARGET").unwrap();
+     let (arch, archive, flags) = match target.as_str() {
+diff --git a/src/main.rs b/src/main.rs
+index 2e83703..c77ee65 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -2,7 +2,6 @@
+ #[macro_use]
+ extern crate bitflags;
+ use std::{cell::RefCell, path::Path, process::exit};
+-use url::Url;
+ use whoami::username;
+ 
+ use clap::Parser;
+@@ -39,12 +38,6 @@ struct Opt {
+     staging: bool,
+     #[clap(long, default_value = WEB_ENDPOINT, help = "Override the WebUI URL")]
+     webui_url: String,
+-    #[clap(long, help = "Ovveride autoupdater endpoint")]
+-    autoupdater_endpoint: Option<Url>,
+-    #[clap(long, help = "Forces reinstalling current version")]
+-    force_update: bool,
+-    #[clap(long, help = "Check for RC updates")]
+-    release_candidate: bool,
+     #[clap(
+         long,
+         default_value = "",
+@@ -114,9 +107,6 @@ fn main() {
+         no_splash: opt.no_splash,
+         dev_tools: opt.development || opt.dev_tools,
+         start_hidden: opt.start_hidden,
+-        autoupdater_endpoint: opt.autoupdater_endpoint,
+-        force_update: opt.force_update,
+-        release_candidate: opt.release_candidate,
+         ..Default::default()
+     })
+     .expect("Failed to build UI");
+diff --git a/src/stremio_app/app.rs b/src/stremio_app/app.rs
+index 07fd744..35e81db 100644
+--- a/src/stremio_app/app.rs
++++ b/src/stremio_app/app.rs
+@@ -1,7 +1,6 @@
+ use native_windows_derive::NwgUi;
+ use native_windows_gui as nwg;
+-use rand::Rng;
+-use serde_json;
++use serde_json::{self, json};
+ use std::{
+     cell::{Cell, RefCell},
+     collections::VecDeque,
+@@ -22,12 +21,13 @@ use winapi::{
+ 
+ use crate::stremio_app::{
+     constants::{
+-        safe_url, web_endpoint_with_streaming_server, APP_NAME, UPDATE_ENDPOINT, UPDATE_INTERVAL,
+-        WEB_ENDPOINT, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
++        safe_url, web_endpoint_with_streaming_server, APP_NAME, UPDATE_INTERVAL, WEB_ENDPOINT,
++        WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+     },
+     ipc::{CacheDirectoryRequest, RPCRequest, RPCResponse},
+     mpv_config,
+     splash::SplashImage,
++    strembloom,
+     stremio_player::Player,
+     stremio_wevbiew::WebView,
+     systray::SystemTray,
+@@ -43,7 +43,7 @@ use super::{audio_output::AudioOutput, discord::DiscordRpc};
+ const WEBUI_RETRY_DELAYS_SECS: [u64; 2] = [2, 5];
+ const WEBUI_READY_TIMEOUT_SECS: u64 = 30;
+ const WEBUI_RETRY_READY_TIMEOUT_SECS: u64 = 15;
+-const WEBUI_UNREACHABLE: &str = "Stremio couldn't load its interface. \
++const WEBUI_UNREACHABLE: &str = "StremBloom couldn't load its interface. \
+     Check your internet connection, VPN or firewall, then click Retry.";
+ 
+ pub enum WebUiEvent {
+@@ -74,9 +74,6 @@ pub struct MainWindow {
+     pub no_splash: bool,
+     pub dev_tools: bool,
+     pub start_hidden: bool,
+-    pub autoupdater_endpoint: Option<Url>,
+-    pub force_update: bool,
+-    pub release_candidate: bool,
+     pub requested_fullscreen: Arc<Mutex<Option<bool>>>,
+     pub requested_mini_player: Arc<Mutex<Option<bool>>>,
+     pub mini_player_active: Cell<bool>,
+@@ -120,6 +117,7 @@ pub struct MainWindow {
+         (tray_exit, OnMenuItemSelected): [Self::on_exit],
+         (tray_show_hide, OnMenuItemSelected): [Self::on_show_hide],
+         (tray_topmost, OnMenuItemSelected): [Self::on_toggle_topmost],
++        (tray_options, OnMenuItemSelected): [Self::on_show_options],
+     )]
+     pub tray: SystemTray,
+     #[nwg_partial(parent: window)]
+@@ -283,9 +281,6 @@ impl MainWindow {
+             }
+         });
+ 
+-        let autoupdater_endpoint = self.autoupdater_endpoint.clone();
+-        let force_update = self.force_update;
+-        let release_candidate = self.release_candidate;
+         let pending_update = Arc::new(Mutex::new(None));
+         let pending_update_web = pending_update.clone();
+ 
+@@ -302,28 +297,13 @@ impl MainWindow {
+             }
+ 
+             loop {
+-                let updater_endpoint = if let Some(ref endpoint) = autoupdater_endpoint {
+-                    endpoint.clone()
+-                } else {
+-                    let mut rng = rand::thread_rng();
+-                    let index = rng.gen_range(0..UPDATE_ENDPOINT.len());
+-                    let mut url = Url::parse(UPDATE_ENDPOINT[index]).unwrap();
+-                    url.query_pairs_mut().append_pair("arch", env!("ARCH"));
+-                    if release_candidate {
+-                        url.query_pairs_mut().append_pair("rc", "true");
+-                    }
+-                    url
+-                };
+-
+-                match updater::autoupdate(&updater_endpoint, release_candidate, force_update) {
+-                    Ok(update) => {
+-                        println!("New version ready to install v{}", update.version);
+-                        let previous = pending_update.lock().unwrap().replace(update);
+-                        if let Some(previous) = previous {
+-                            previous.cleanup();
+-                        }
++                match updater::find_update() {
++                    Ok(Some(update)) => {
++                        println!("There is a new version, {}", update.version);
++                        *pending_update.lock().unwrap() = Some(update);
+                         web_tx_upd.send(RPCResponse::update_available()).ok();
+                     }
++                    Ok(None) => {}
+                     Err(e) => eprintln!("Failed to fetch updates: {e}"),
+                 }
+ 
+@@ -550,16 +530,45 @@ impl MainWindow {
+                         let Some(update) = pending_update_web.lock().unwrap().take() else {
+                             continue;
+                         };
+-                        match update.install() {
++                        web_tx_web
++                            .send(RPCResponse::response_message(Some(json!([
++                                "strembloom-note",
++                                format!("Downloading StremBloom {}. It closes and opens again by itself.", update.version)
++                            ]))))
++                            .ok();
++                        // On its own thread: the download takes a while, and this one also carries the player.
++                        let pending_update = pending_update_web.clone();
++                        thread::spawn(move || match update.install() {
+                             Ok(()) => quit_sender.notice(),
+                             Err(error) => {
+-                                eprintln!("Failed to install update: {error}");
+-                                update.cleanup();
++                                eprintln!("Failed to install update: {error:#}");
++                                *pending_update.lock().unwrap() = Some(update);
+                                 nwg::error_message(
+                                     APP_NAME,
+-                                    "Stremio couldn't install the update.\n\nDownload the latest version from https://www.stremio.com/downloads",
++                                    &format!("The update did not work, nothing was changed.\n\n{error:#}\n\nYou can also download it from {}", strembloom::RELEASES),
+                                 );
+                             }
++                        });
++                    }
++                    Some("strembloom-options") => {
++                        if let Some(options) = msg.get_params() {
++                            strembloom::set_options(options);
++                        }
++                        web_tx_web
++                            .send(RPCResponse::response_message(Some(strembloom::status())))
++                            .ok();
++                    }
++                    Some("strembloom-news") => strembloom::open_address(strembloom::RELEASES),
++                    Some("strembloom-find-apps") => {
++                        web_tx_web
++                            .send(RPCResponse::response_message(Some(
++                                strembloom::found_apps(),
++                            )))
++                            .ok();
++                    }
++                    Some("strembloom-open-in") => {
++                        if let Some(app_and_link) = msg.get_params() {
++                            strembloom::open_in(app_and_link);
+                         }
+                     }
+                     Some("audio-output-get") => audio_output.send(),
+@@ -696,7 +705,7 @@ impl MainWindow {
+         let choice = nwg::modal_message(
+             &self.window,
+             &nwg::MessageParams {
+-                title: "Stremio",
++                title: APP_NAME,
+                 content: details,
+                 buttons: nwg::MessageButtons::RetryCancel,
+                 icons: nwg::MessageIcons::Error,
+@@ -757,12 +766,12 @@ impl MainWindow {
+                     self.splash_screen.hide();
+                     self.on_show();
+                     let content = format!(
+-                        "Stremio's local streaming server is unavailable.\n\n{details}\n\nChoose Retry to start the server again, or Cancel to exit Stremio."
++                        "Stremio's local streaming server is unavailable.\n\n{details}\n\nChoose Retry to start the server again, or Cancel to exit StremBloom."
+                     );
+                     let choice = nwg::modal_message(
+                         &self.window,
+                         &nwg::MessageParams {
+-                            title: "Stremio server",
++                            title: "StremBloom server",
+                             content: &content,
+                             buttons: nwg::MessageButtons::RetryCancel,
+                             icons: nwg::MessageIcons::Error,
+@@ -992,6 +1001,16 @@ impl MainWindow {
+         self.transmit_window_state_change();
+         self.transmit_window_visibility_change();
+     }
++    fn on_show_options(&self) {
++        self.on_show();
++        if let Some((web_tx, _)) = self.webview.channel.borrow().as_ref() {
++            web_tx
++                .send(RPCResponse::response_message(Some(json!([
++                    "strembloom-show-options"
++                ]))))
++                .ok();
++        }
++    }
+     fn on_show_hide(&self) {
+         if self.window.visible() {
+             self.window.set_visible(false);
+diff --git a/src/stremio_app/constants.rs b/src/stremio_app/constants.rs
+index 0794b9f..1eb4fe6 100644
+--- a/src/stremio_app/constants.rs
++++ b/src/stremio_app/constants.rs
+@@ -1,8 +1,8 @@
+ use std::time::Duration;
+ use url::Url;
+ 
+-pub const APP_NAME: &str = "Stremio";
+-pub const IPC_PATH: &str = "//./pipe/com.stremio5.";
++pub const APP_NAME: &str = "StremBloom";
++pub const IPC_PATH: &str = "//./pipe/io.github.robinmiljoen.strembloom.";
+ pub const IPC_ATTEMPTS: u32 = 10;
+ pub const IPC_RETRY_DELAY: Duration = Duration::from_millis(100);
+ pub const DEV_ENDPOINT: &str = "http://127.0.0.1:11470";
+@@ -13,11 +13,6 @@ pub const WINDOW_MIN_HEIGHT: i32 = 600;
+ pub const MINI_PLAYER_MIN_WIDTH: i32 = 384;
+ pub const MINI_PLAYER_MIN_HEIGHT: i32 = 216;
+ pub const UPDATE_INTERVAL: u64 = 12 * 60 * 60;
+-pub const UPDATE_ENDPOINT: [&str; 3] = [
+-    "https://www.strem.io/updater/check?product=stremio-shell-ng",
+-    "https://www.stremio.com/updater/check?product=stremio-shell-ng",
+-    "https://www.stremio.net/updater/check?product=stremio-shell-ng",
+-];
+ pub const STREMIO_SERVER_DEV_MODE: &str = "STREMIO_SERVER_DEV_MODE";
+ pub const SRV_BUFFER_SIZE: usize = 1024;
+ pub const SERVER_IPC_KEY: &str = "SERVER_IPC_KEY";
+diff --git a/src/stremio_app/external_player.rs b/src/stremio_app/external_player.rs
+index 3706254..8e3ae1f 100644
+--- a/src/stremio_app/external_player.rs
++++ b/src/stremio_app/external_player.rs
+@@ -126,7 +126,7 @@ fn command_program(command: &str) -> Option<PathBuf> {
+ fn open_playlist(url: &Url) -> Result<(), &'static str> {
+     let directory = dirs::download_dir()
+         .ok_or("Downloads directory is unavailable")?
+-        .join("Stremio");
++        .join(APP_NAME);
+     fs::create_dir_all(&directory).map_err(|_| "cannot create playlist directory")?;
+     let path = directory.join("playlist.m3u");
+     fs::write(&path, format!("#EXTM3U\n#EXTINF:0\n{url}"))
+diff --git a/src/stremio_app/mod.rs b/src/stremio_app/mod.rs
+index 38b8418..89fb458 100644
+--- a/src/stremio_app/mod.rs
++++ b/src/stremio_app/mod.rs
+@@ -13,6 +13,7 @@ pub use ipc::RPCResponse;
+ pub mod named_pipe;
+ pub mod open_media;
+ pub mod splash;
++pub mod strembloom;
+ pub mod systray;
+ pub mod window_helper;
+ pub mod window_settings;
+diff --git a/src/stremio_app/mpv_config.rs b/src/stremio_app/mpv_config.rs
+index bf0fe62..82f5d5f 100644
+--- a/src/stremio_app/mpv_config.rs
++++ b/src/stremio_app/mpv_config.rs
+@@ -3,7 +3,7 @@ use std::{fs, io, path::PathBuf};
+ const STORED_PATH_FILE: &str = "mpv-config.txt";
+ 
+ fn settings_dir() -> Option<PathBuf> {
+-    Some(dirs::config_dir()?.join("Stremio"))
++    Some(dirs::config_dir()?.join(super::constants::APP_NAME))
+ }
+ 
+ pub fn path() -> Option<String> {
+diff --git a/src/stremio_app/strembloom/mod.rs b/src/stremio_app/strembloom/mod.rs
+new file mode 100644
+index 0000000..6cd28dc
+--- /dev/null
++++ b/src/stremio_app/strembloom/mod.rs
+@@ -0,0 +1,370 @@
++//! What StremBloom adds to Stremio for Windows: the glow with its options, and "Open in SyncBloom".
++
++use std::{
++    env, fs, io,
++    path::PathBuf,
++    ptr,
++    sync::{
++        atomic::{AtomicU8, Ordering},
++        Mutex, MutexGuard,
++    },
++};
++
++use once_cell::sync::Lazy;
++use serde::{Deserialize, Serialize};
++use serde_json::{json, Value};
++use url::Url;
++use winapi::um::{shellapi::ShellExecuteW, winuser::SW_SHOWNORMAL};
++use winreg::{enums::HKEY_CLASSES_ROOT, RegKey};
++
++use super::constants::APP_NAME;
++
++pub const VERSION: &str = env!("STREMBLOOM_VERSION");
++pub const RELEASES: &str = "https://github.com/RobinMiljoen/StremBloom-Stremio/releases";
++
++/// Runs in Stremio's page before the page itself, and not in the pages inside it, such as trailers.
++pub const PAGE_SCRIPT: &str = concat!(
++    "if (window.self === window.top) {\n",
++    include_str!("page.js"),
++    "\n",
++    include_str!("settings.js"),
++    "\n",
++    include_str!("open_in.js"),
++    "\n}"
++);
++
++const OPTIONS_FILE: &str = "options.json";
++
++#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
++#[serde(default, deny_unknown_fields)]
++pub struct Options {
++    /// Let the bright parts of normal video glow, for a screen with HDR on.
++    pub glow: bool,
++    /// How bright white gets with the glow, in nits (203 is no change).
++    pub peak: u32,
++    /// How strongly static is taken out of the picture while the glow is on.
++    pub cleaning: u32,
++    /// Keep the left half of the video without glow. Never left on from last time.
++    pub compare: bool,
++}
++
++impl Default for Options {
++    fn default() -> Self {
++        Self {
++            glow: false,
++            peak: 360,
++            cleaning: 30,
++            compare: false,
++        }
++    }
++}
++
++impl Options {
++    fn parse(value: Value) -> Result<Self, String> {
++        let options: Self = serde_json::from_value(value).map_err(|error| error.to_string())?;
++        if !(203..=1000).contains(&options.peak) {
++            return Err(format!(
++                "the glow strength {} is not 203 to 1000",
++                options.peak
++            ));
++        }
++        if options.cleaning > 100 {
++            return Err(format!("static cleaning {} is over 100", options.cleaning));
++        }
++        Ok(options)
++    }
++}
++
++struct State {
++    options: Options,
++    /// Shown in the options when they could not be read or saved.
++    problem: Option<String>,
++}
++
++static STATE: Lazy<Mutex<State>> = Lazy::new(|| {
++    let (options, problem) = match load() {
++        Ok(options) => (options, None),
++        Err(error) => (
++            Options::default(),
++            Some(format!("Your options could not be read: {error}")),
++        ),
++    };
++    Mutex::new(State { options, problem })
++});
++
++fn state() -> MutexGuard<'static, State> {
++    STATE.lock().expect("the options are locked for good")
++}
++
++fn options_path() -> io::Result<PathBuf> {
++    Ok(dirs::config_dir()
++        .ok_or(io::ErrorKind::NotFound)?
++        .join(APP_NAME)
++        .join(OPTIONS_FILE))
++}
++
++fn load() -> Result<Options, String> {
++    let path = options_path().map_err(|error| error.to_string())?;
++    let text = match fs::read_to_string(path) {
++        Ok(text) => text,
++        // The first start.
++        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Options::default()),
++        Err(error) => return Err(error.to_string()),
++    };
++    let value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
++    Ok(Options {
++        compare: false,
++        ..Options::parse(value)?
++    })
++}
++
++fn save(options: &Options) -> io::Result<()> {
++    let path = options_path()?;
++    if let Some(folder) = path.parent() {
++        fs::create_dir_all(folder)?;
++    }
++    // Another file first, so that a full disk can't damage the options that are there.
++    let new = path.with_extension("new");
++    fs::write(&new, serde_json::to_string_pretty(options)?)?;
++    fs::rename(new, path)
++}
++
++/// New options from our part of the page.
++pub fn set_options(value: &Value) {
++    let mut state = state();
++    match Options::parse(value.clone()) {
++        Ok(options) => {
++            state.options = options;
++            state.problem = save(&options)
++                .err()
++                .map(|error| format!("Your options could not be saved: {error}"));
++        }
++        Err(error) => state.problem = Some(format!("Not changed: {error}")),
++    }
++    if let Some(problem) = &state.problem {
++        eprintln!("StremBloom: {problem}");
++    }
++}
++
++/// Is HDR on for the screen the window is on? The player looks twice a second.
++static SCREEN: AtomicU8 = AtomicU8::new(SCREEN_UNKNOWN);
++const SCREEN_UNKNOWN: u8 = 0;
++const SCREEN_SDR: u8 = 1;
++const SCREEN_HDR: u8 = 2;
++
++/// For our part of the page: the options, and what a person needs to know about them.
++pub fn status() -> Value {
++    let state = state();
++    json!(["strembloom-options", {
++        "options": state.options,
++        "problem": state.problem,
++        "hdr": match SCREEN.load(Ordering::Relaxed) {
++            SCREEN_SDR => Some(false),
++            SCREEN_HDR => Some(true),
++            _ => None,
++        },
++        "version": VERSION,
++    }])
++}
++
++/// The glow that mpv should have now.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Glow {
++    peak: u32,
++    cleaning: u32,
++    compare: bool,
++}
++
++impl Glow {
++    pub fn shader_options(&self) -> String {
++        let clean = 0.012 * f64::from(self.cleaning) / 50.0;
++        let split = u8::from(self.compare);
++        format!("peak={},split={split},clean={clean}", self.peak)
++    }
++}
++
++/// The shader is next to the app.
++pub fn shader_path() -> io::Result<String> {
++    let path = env::current_exe()?.with_file_name("anime-glow.glsl");
++    fs::metadata(&path)?;
++    path.into_os_string()
++        .into_string()
++        .map_err(|_| io::Error::other("the folder of StremBloom has a name that mpv can't read"))
++}
++
++/// `gamma` is that of the video, or None without a video.
++pub fn wanted_glow(gamma: Option<&str>, hdr_screen: bool) -> Option<Glow> {
++    let screen = if hdr_screen { SCREEN_HDR } else { SCREEN_SDR };
++    SCREEN.store(screen, Ordering::Relaxed);
++    let options = state().options;
++    choose_glow(&options, gamma, hdr_screen, *FORCED)
++}
++
++/// Only for windows/test.py, on a computer without an HDR screen: STREMBLOOM_GLOW=360.
++static FORCED: Lazy<Option<u32>> = Lazy::new(|| env::var("STREMBLOOM_GLOW").ok()?.parse().ok());
++
++fn choose_glow(
++    options: &Options,
++    gamma: Option<&str>,
++    hdr_screen: bool,
++    forced: Option<u32>,
++) -> Option<Glow> {
++    // Real HDR video stays as it is, also when Stremio's own RTX option made it.
++    if matches!(gamma, None | Some("pq" | "hlg")) {
++        return None;
++    }
++    // Comparing also works while the glow is off.
++    let wanted = hdr_screen && (options.glow || options.compare);
++    if !wanted && forced.is_none() {
++        return None;
++    }
++    Some(Glow {
++        peak: forced.unwrap_or(options.peak),
++        cleaning: options.cleaning,
++        compare: options.compare,
++    })
++}
++
++/// An app that takes links like `syncbloom://play?link=...`.
++/// SyncBloom was called Kinomate until version 0.7. The newest name comes first.
++const APPS: [(&str, &str); 2] = [("syncbloom", "SyncBloom"), ("kinomate", "Kinomate")];
++
++/// The first app from our list that is on this PC, for our part of the page.
++pub fn found_apps() -> Value {
++    let found: Vec<Value> = APPS
++        .iter()
++        .find(|(scheme, _)| {
++            RegKey::predef(HKEY_CLASSES_ROOT)
++                .open_subkey(format!(r"{scheme}\shell\open\command"))
++                .is_ok()
++        })
++        .map(|(scheme, name)| json!({ "scheme": scheme, "name": name }))
++        .into_iter()
++        .collect();
++    json!(["strembloom-apps", found])
++}
++
++/// Opens a video in another app. `value` is [scheme, link], from Stremio's page.
++pub fn open_in(value: &Value) {
++    let address = serde_json::from_value::<(String, String)>(value.clone())
++        .ok()
++        .and_then(|(scheme, link)| app_address(&scheme, &link));
++    match address {
++        Some(address) => open_address(&address),
++        // Not the link itself: it can hold someone's login for a paid service.
++        None => eprintln!("StremBloom: refused to open a link in another app"),
++    }
++}
++
++/// Only apps from our list, and only web links.
++fn app_address(scheme: &str, link: &str) -> Option<String> {
++    let (scheme, _) = APPS.iter().find(|(known, _)| *known == scheme)?;
++    let link_scheme = Url::parse(link).ok()?;
++    if !matches!(link_scheme.scheme(), "http" | "https") {
++        return None;
++    }
++    let mut address = Url::parse(&format!("{scheme}://play")).ok()?;
++    address.query_pairs_mut().append_pair("link", link);
++    Some(address.into())
++}
++
++/// Hands an address to Windows, without a command line in between. Only for addresses made here.
++pub fn open_address(address: &str) {
++    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
++    let (verb, file) = (wide("open"), wide(address));
++    // SAFETY: both texts end with a zero and live until the call returns. The other pointers may be null.
++    let result = unsafe {
++        ShellExecuteW(
++            ptr::null_mut(),
++            verb.as_ptr(),
++            file.as_ptr(),
++            ptr::null(),
++            ptr::null(),
++            SW_SHOWNORMAL,
++        )
++    } as usize;
++    // Windows: a value above 32 means it worked.
++    if result <= 32 {
++        eprintln!("StremBloom: Windows could not open another app, error {result}");
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const ON: Options = Options {
++        glow: true,
++        peak: 360,
++        cleaning: 30,
++        compare: false,
++    };
++
++    #[test]
++    fn glow_only_for_normal_video_on_an_hdr_screen() {
++        let glow = |gamma, hdr| choose_glow(&ON, gamma, hdr, None);
++        assert!(glow(Some("bt.1886"), true).is_some());
++        assert_eq!(glow(Some("bt.1886"), false), None);
++        assert_eq!(glow(Some("pq"), true), None);
++        assert_eq!(glow(Some("hlg"), true), None);
++        assert_eq!(glow(None, true), None);
++        assert_eq!(
++            choose_glow(&Options::default(), Some("bt.1886"), true, None),
++            None
++        );
++    }
++
++    #[test]
++    fn comparing_works_without_the_glow() {
++        let options = Options {
++            glow: false,
++            compare: true,
++            ..ON
++        };
++        let glow = choose_glow(&options, Some("bt.1886"), true, None).unwrap();
++        assert_eq!(glow.shader_options(), "peak=360,split=1,clean=0.0072");
++    }
++
++    #[test]
++    fn options_outside_the_limits_are_refused() {
++        for wrong in [
++            json!({"peak": 202}),
++            json!({"peak": 1001}),
++            json!({"peak": -5}),
++            json!({"peak": "360,split=1"}),
++            json!({"cleaning": 101}),
++            json!({"glow": 1}),
++            json!({"unknown": true}),
++            json!("glow"),
++        ] {
++            assert!(Options::parse(wrong.clone()).is_err(), "{wrong}");
++        }
++        assert_eq!(Options::parse(json!({"glow": true})), Ok(ON));
++    }
++
++    #[test]
++    fn a_link_comes_through_whole() {
++        let link =
++            "http://127.0.0.1:11470/0123456789abcdef0123456789abcdef01234567/0?tr=a%26b&tr=c d#e";
++        let address = Url::parse(&app_address("syncbloom", link).unwrap()).unwrap();
++        assert_eq!(
++            (address.scheme(), address.host_str()),
++            ("syncbloom", Some("play"))
++        );
++        let pairs: Vec<_> = address.query_pairs().into_owned().collect();
++        assert_eq!(pairs, [("link".to_string(), link.to_string())]);
++    }
++
++    #[test]
++    fn only_our_apps_and_only_web_links() {
++        for (scheme, link) in [
++            ("file", "https://a.example/x"),
++            ("", "https://a.example/x"),
++            ("syncbloom", "file:///C:/Windows/System32/calc.exe"),
++            ("syncbloom", "javascript:alert(1)"),
++            ("syncbloom", ""),
++        ] {
++            assert_eq!(app_address(scheme, link), None, "{scheme} {link}");
++        }
++    }
++}
+diff --git a/src/stremio_app/strembloom/page.js b/src/stremio_app/strembloom/page.js
+new file mode 100644
+index 0000000..7b2bb99
+--- /dev/null
++++ b/src/stremio_app/strembloom/page.js
+@@ -0,0 +1,207 @@
++// Our options in Stremio's page, over the video: the glow changes while you watch.
++// Also the way for settings.js and open_in.js, the same files as on Linux, to talk to the app.
++(() => {
++    const app = window.chrome.webview;
++    const send = (...args) => app.postMessage(JSON.stringify({ id: 1, args }));
++
++    window.ipc = {
++        postMessage: (text) => {
++            const { args } = JSON.parse(text);
++            if (args[0] === 'strembloom-settings') show();
++            else send(...args);
++        },
++    };
++
++    let options = null; // Until the app has answered
++    let status = {};
++    let panel = null;
++    let noteTimer = 0;
++
++    app.addEventListener('message', ({ data }) => {
++        if (typeof data !== 'string' || !data.includes('strembloom-')) return;
++        const [name, value] = JSON.parse(data).args ?? [];
++        if (name === 'strembloom-options') {
++            status = value;
++            options = value.options;
++            draw();
++        }
++        if (name === 'strembloom-apps') window.strembloomApps?.(value);
++        if (name === 'strembloom-show-options') show();
++        if (name === 'strembloom-note') note(value);
++    });
++
++    const change = (changed) => {
++        if (!options) return;
++        options = { ...options, ...changed };
++        draw();
++        send('strembloom-options', options);
++    };
++
++    // Ctrl+G and Ctrl+Shift+G, like on Linux.
++    window.addEventListener('keydown', (event) => {
++        if (panel && event.composedPath().includes(panel.host)) {
++            // Stremio would jump through the video with the arrows of our sliders.
++            event.stopImmediatePropagation();
++            if (event.key === 'Escape') hide();
++        }
++        if (event.code !== 'KeyG' || !event.ctrlKey || event.altKey || event.metaKey) return;
++        event.preventDefault();
++        event.stopImmediatePropagation();
++        if (event.repeat || !options) return;
++        if (event.shiftKey) {
++            change({ compare: !options.compare });
++            note(options.compare ? working('Left: without the glow. Right: with it') : 'Compare is off');
++        } else {
++            change({ glow: !options.glow });
++            note(options.glow ? working('Glow is on') : 'Glow is off');
++        }
++    }, true);
++
++    const HDR_OFF = 'HDR is off in Windows for this screen, so the glow waits. Switch it on with Win+Alt+B.';
++
++    const working = (text) => (status.hdr === false ? HDR_OFF : text);
++
++    const STYLE = `
++        :host { all: initial; }
++        #panel, #note { position: fixed; z-index: 2147483647; box-sizing: border-box; color: #F4F1EA;
++            background: #1B1E28F2; border: 1px solid #FFFFFF22; border-radius: 14px; font: 14px/1.4 "Segoe UI", sans-serif; }
++        #panel { top: 70px; right: 24px; width: 350px; max-height: calc(100vh - 94px); overflow: auto; padding: 18px 20px; }
++        #note { left: 50%; bottom: 110px; transform: translateX(-50%); padding: 10px 18px; max-width: 80vw; }
++        [hidden] { display: none !important; }
++        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
++        h2 { margin: 0; font-size: 18px; font-weight: 600; }
++        label { display: block; padding: 10px 0; border-top: 1px solid #FFFFFF14; cursor: pointer; }
++        .row { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
++        small { display: block; color: #B9B7C6; font-size: 12px; }
++        input { accent-color: #A58BFF; }
++        input[type=range] { width: 100%; margin: 8px 0 0; }
++        input[type=checkbox] { width: 18px; height: 18px; margin: 0; flex: none; }
++        button { font: inherit; color: inherit; background: #FFFFFF1A; border: 0; border-radius: 8px; padding: 5px 11px; cursor: pointer; }
++        button:hover { background: #FFFFFF33; }
++        :focus-visible { outline: 2px solid #A58BFF; outline-offset: 2px; }
++        .warning { margin: 6px 0 10px; padding: 9px 12px; border-radius: 8px; background: #FF6FA833; }
++        footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid #FFFFFF14; }
++    `;
++
++    const HTML = `
++        <div id="panel" role="dialog" aria-label="HDR and glow" hidden>
++            <header><h2>HDR and glow</h2><button id="close" aria-label="Close">✕</button></header>
++            <div id="hdr" class="warning" hidden></div>
++            <div id="problem" class="warning" role="alert" hidden></div>
++            <label><span class="row">Glow for normal video <input id="glow" type="checkbox"></span>
++                <small>Makes bright parts brighter, good for anime. Real HDR video is left alone. Also Ctrl+G</small></label>
++            <label><span class="row">Glow strength <output id="peak-value"></output></span>
++                <small>How bright white gets, in nits. Lower it if you see noise or if it hurts your eyes</small>
++                <input id="peak" type="range" min="203" max="1000" step="1"></label>
++            <label><span class="row">Clean up static <output id="cleaning-value"></output></span>
++                <small>Takes small dots out of the picture. Lower it if soft details disappear, 0 is off</small>
++                <input id="cleaning" type="range" min="0" max="100" step="1"></label>
++            <label><span class="row">Compare <input id="compare" type="checkbox"></span>
++                <small>Left without the glow, right with it. Also Ctrl+Shift+G. Off again after closing</small></label>
++            <footer><small id="version"></small><button id="news">What's new</button></footer>
++        </div>
++        <div id="note" role="status" hidden></div>
++    `;
++
++    // Its own little world in the page, so that Stremio's looks don't change ours, or ours Stremio's.
++    const build = () => {
++        if (panel) return;
++        const host = document.createElement('div');
++        host.id = 'strembloom-panel';
++        panel = host.attachShadow({ mode: 'open' });
++        // Not innerHTML of the page: only our own fixed text goes in here.
++        const sheet = new CSSStyleSheet();
++        sheet.replaceSync(STYLE);
++        panel.adoptedStyleSheets = [sheet];
++        panel.innerHTML = HTML;
++        document.body.append(host);
++
++        for (const id of ['glow', 'compare']) {
++            find(id).addEventListener('change', (event) => change({ [id]: event.target.checked }));
++        }
++        for (const id of ['peak', 'cleaning']) {
++            let timer = 0; // Not every step of a slider has to be saved
++            find(id).addEventListener('input', (event) => {
++                const value = Number(event.target.value);
++                find(`${id}-value`).textContent = value;
++                clearTimeout(timer);
++                timer = setTimeout(() => change({ [id]: value }), 100);
++            });
++        }
++        find('close').addEventListener('click', hide);
++        find('news').addEventListener('click', () => send('strembloom-news'));
++    };
++
++    const find = (id) => panel.getElementById(id);
++
++    const draw = () => {
++        if (!panel || !options) return;
++        for (const id of ['glow', 'compare']) find(id).checked = options[id];
++        for (const id of ['peak', 'cleaning']) {
++            find(id).value = options[id];
++            find(`${id}-value`).textContent = options[id];
++        }
++        find('hdr').textContent = HDR_OFF;
++        find('hdr').hidden = status.hdr !== false;
++        find('problem').textContent = status.problem ?? '';
++        find('problem').hidden = !status.problem;
++        find('version').textContent = `StremBloom ${status.version}`;
++    };
++
++    const show = () => {
++        build();
++        send('strembloom-options'); // HDR may be switched on or off by now
++        draw();
++        find('panel').hidden = false;
++        find('close').focus();
++    };
++
++    const hide = () => {
++        find('panel').hidden = true;
++    };
++
++    const note = (text) => {
++        build();
++        find('note').textContent = text;
++        find('note').hidden = false;
++        clearTimeout(noteTimer);
++        noteTimer = setTimeout(() => { find('note').hidden = true; }, 5000);
++    };
++
++    // The window starts so small that Stremio shows its narrow settings menu, which settings.js doesn't know.
++    // Copies of Stremio's own label, card and row, so that ours look the same in every theme.
++    const addToNarrowMenu = () => {
++        if (!location.hash.startsWith('#/settings') || document.getElementById('strembloom-settings')) return;
++        const row = document.querySelector('a[data-page][href^="#/settings/"]:not([data-page="account"])');
++        const card = row?.parentElement;
++        const label = card?.previousElementSibling;
++        if (!label || row.closest('nav') || label.children.length) return;
++
++        const ourRow = row.cloneNode(true);
++        ourRow.removeAttribute('href');
++        ourRow.removeAttribute('data-page');
++        ourRow.setAttribute('role', 'button');
++        ourRow.title = 'HDR and glow';
++        const texts = [...ourRow.querySelectorAll('div')].filter((part) => !part.children.length);
++        texts.forEach((part, i) => { part.textContent = ['HDR and glow', 'Glow for normal video'][i] ?? ''; });
++        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'path');
++        icon.setAttribute('d', 'M256 48 306 206 464 256 306 306 256 464 206 306 48 256 206 206Z');
++        icon.setAttribute('fill', 'currentColor');
++        ourRow.querySelector('svg')?.replaceChildren(icon);
++        ourRow.addEventListener('click', () => show());
++        ourRow.addEventListener('keydown', (event) => { if (event.key === 'Enter') show(); });
++
++        const ourLabel = label.cloneNode(false);
++        ourLabel.textContent = 'StremBloom';
++        const ourCard = card.cloneNode(false);
++        ourCard.id = 'strembloom-settings';
++        ourCard.append(ourRow);
++        label.before(ourLabel, ourCard);
++    };
++
++    document.addEventListener('DOMContentLoaded', () => {
++        new MutationObserver(addToNarrowMenu).observe(document.body, { childList: true, subtree: true });
++        addToNarrowMenu();
++    });
++    send('strembloom-options');
++})();
+diff --git a/src/stremio_app/stremio_player/player.rs b/src/stremio_app/stremio_player/player.rs
+index a815245..1f91fd1 100644
+--- a/src/stremio_app/stremio_player/player.rs
++++ b/src/stremio_app/stremio_player/player.rs
+@@ -1,10 +1,12 @@
+ use crate::stremio_app::gpu_video_processing;
+ use crate::stremio_app::ipc;
+ use crate::stremio_app::mpv_config;
++use crate::stremio_app::strembloom::{shader_path, wanted_glow, Glow};
+ use crate::stremio_app::RPCResponse;
+ use flume::{Receiver, Sender};
+ use libmpv2::{events::Event, Format, Mpv, SetData};
+ use native_windows_gui::{self as nwg, PartialUi};
++use once_cell::sync::OnceCell;
+ use std::{
+     collections::VecDeque,
+     convert::TryFrom,
+@@ -26,6 +28,7 @@ use winapi::shared::{
+ };
+ use winapi::um::{
+     wingdi::{
++        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+         DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
+         DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+         QDC_ONLY_ACTIVE_PATHS,
+@@ -317,6 +320,14 @@ struct DisplayconfigGetAdvancedColorInfo2 {
+     active_color_mode: u32,
+ }
+ 
++#[repr(C)]
++struct DisplayconfigGetAdvancedColorInfo {
++    header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
++    value: u32,
++    color_encoding: u32,
++    bits_per_color_channel: u32,
++}
++
+ fn with_gpu_next_fallback(vo: String) -> String {
+     let mut outputs = vo
+         .split(',')
+@@ -350,6 +361,7 @@ enum DisplayOutputMode {
+ struct DisplayOutputState {
+     mode: DisplayOutputMode,
+     scale_percent: u32,
++    glow: Option<Glow>,
+ }
+ 
+ #[derive(Default)]
+@@ -424,8 +436,8 @@ fn create_mpv(window_handle: HWND) -> Mpv {
+             };
+         }
+         set_property!("wid", window_handle as i64);
+-        set_property!("title", "Stremio");
+-        set_property!("audio-client-name", "Stremio");
++        set_property!("title", "StremBloom");
++        set_property!("audio-client-name", "StremBloom");
+         set_property!("media-controls", "yes");
+         set_property!("audio-fallback-to-null", "yes");
+         set_property!("terminal", "yes");
+@@ -483,13 +495,23 @@ fn create_display_output_thread(
+     gpu_video_processing: Arc<AtomicBool>,
+ ) -> JoinHandle<()> {
+     thread::spawn(move || {
+-        let mut last_state = None;
++        let mut last_state: Option<(DisplayOutputState, bool)> = None;
+ 
+         loop {
+             let state = current_display_output_state(&mpv, window_handle as HWND);
+             let gpu = gpu_video_processing.load(Ordering::Relaxed);
+             if last_state != Some((state, gpu)) {
+-                apply_display_output_mode(&mpv, state, gpu);
++                // Only the glow is different: leave the filters alone, setting them again can make the video hitch.
++                match last_state {
++                    Some((last, last_gpu))
++                        if last_gpu == gpu
++                            && last.mode == state.mode
++                            && last.scale_percent == state.scale_percent =>
++                    {
++                        apply_colors(&mpv, state)
++                    }
++                    _ => apply_display_output_mode(&mpv, state, gpu),
++                }
+                 last_state = Some((state, gpu));
+             }
+             thread::sleep(Duration::from_millis(500));
+@@ -498,9 +520,18 @@ fn create_display_output_thread(
+ }
+ 
+ fn current_display_output_state(mpv: &Mpv, window_handle: HWND) -> DisplayOutputState {
++    let mode = current_display_output_mode(window_handle);
++    let hdr = match mode {
++        DisplayOutputMode::Hdr => true,
++        DisplayOutputMode::Sdr => false,
++        DisplayOutputMode::Auto => older_windows_hdr_active(window_handle),
++    };
++    // After the filters: Stremio's RTX option makes HDR of the video there, and that gets no glow.
++    let gamma = mpv.get_property::<String>("video-out-params/gamma").ok();
+     DisplayOutputState {
+-        mode: current_display_output_mode(window_handle),
++        mode,
+         scale_percent: current_video_filter_scale(mpv, window_handle),
++        glow: wanted_glow(gamma.as_deref(), hdr),
+     }
+ }
+ 
+@@ -561,7 +592,66 @@ fn apply_display_output_mode(mpv: &Mpv, state: DisplayOutputState, gpu_video_pro
+     } else {
+         String::new()
+     };
++    set_mpv_option(mpv, "vf", &vf);
++    apply_colors(mpv, state);
++}
++
++fn set_mpv_option(mpv: &Mpv, name: &str, value: &str) {
++    if let Err(error) = mpv.set_property(name, value) {
++        eprintln!("mpv: cannot set {name}={value}: {error:?}");
++    }
++}
++
++/// What the glow changes besides the colours. Kept from before the first glow, it can come from the user's mpv.conf.
++const GLOW_OPTIONS: [&str; 3] = ["glsl-shaders", "glsl-shader-opts", "deband-grain"];
++static WITHOUT_GLOW: OnceCell<[String; 3]> = OnceCell::new();
++
++fn apply_glow(mpv: &Mpv, glow: Glow) -> Result<(), String> {
++    let shader = shader_path().map_err(|error| format!("no glow shader: {error}"))?;
++    WITHOUT_GLOW.get_or_try_init(|| {
++        let read = |name| {
++            mpv.get_property::<String>(name)
++                .map_err(|error| format!("cannot read {name}: {error:?}"))
++        };
++        Ok::<_, String>([
++            read(GLOW_OPTIONS[0])?,
++            read(GLOW_OPTIONS[1])?,
++            read(GLOW_OPTIONS[2])?,
++        ])
++    })?;
++    // No grain from mpv: the glow would make it stand out.
++    let values = [shader.as_str(), &glow.shader_options(), "0"];
++    // The options before the shader itself.
++    for index in [1, 0, 2] {
++        mpv.set_property(GLOW_OPTIONS[index], values[index])
++            .map_err(|error| format!("cannot set {}: {error:?}", GLOW_OPTIONS[index]))?;
++    }
++    println!("StremBloom: glow on, {}", glow.shader_options());
++    Ok(())
++}
++
++fn apply_colors(mpv: &Mpv, state: DisplayOutputState) {
++    let glow = state.glow.is_some_and(|glow| {
++        apply_glow(mpv, glow)
++            .inspect_err(|error| eprintln!("StremBloom: {error}"))
++            .is_ok()
++    });
++    if !glow {
++        if let Some(values) = WITHOUT_GLOW.get() {
++            for (name, value) in GLOW_OPTIONS.iter().zip(values) {
++                set_mpv_option(mpv, name, value);
++            }
++            println!("StremBloom: glow off");
++        }
++    }
+     let color = match state.mode {
++        // The glow is made for this: BT.2020 with PQ, normal white at 203 nits.
++        _ if glow => [
++            ("d3d11-output-csp", "auto"),
++            ("target-colorspace-hint", "yes"),
++            ("target-trc", "pq"),
++            ("target-prim", "bt.2020"),
++        ],
+         DisplayOutputMode::Hdr | DisplayOutputMode::Auto => [
+             ("d3d11-output-csp", "auto"),
+             ("target-colorspace-hint", "auto"),
+@@ -576,31 +666,45 @@ fn apply_display_output_mode(mpv: &Mpv, state: DisplayOutputState, gpu_video_pro
+         ],
+     };
+ 
+-    for (name, value) in std::iter::once(("vf", vf.as_str())).chain(color) {
+-        if let Err(error) = mpv.set_property(name, value) {
+-            eprintln!("mpv: cannot set {name}={value}: {error:?}");
+-        }
++    for (name, value) in color {
++        set_mpv_option(mpv, name, value);
+     }
+ }
+ 
+ fn monitor_hdr_active(monitor: HMONITOR) -> Option<bool> {
++    display_hdr_active(&monitor_path(monitor)?)
++}
++
++fn monitor_path(monitor: HMONITOR) -> Option<DISPLAYCONFIG_PATH_INFO> {
+     if monitor.is_null() {
+         return None;
+     }
+ 
+     let device_name = monitor_device_name(monitor)?;
+-    for path in active_display_paths()? {
+-        let Some(source_name) = display_source_name(&path) else {
+-            continue;
+-        };
+-        if source_name.viewGdiDeviceName != device_name {
+-            continue;
+-        }
+-
+-        return display_hdr_active(&path);
+-    }
++    active_display_paths()?.into_iter().find(|path| {
++        display_source_name(path)
++            .is_some_and(|source_name| source_name.viewGdiDeviceName == device_name)
++    })
++}
+ 
+-    None
++/// Windows 10, and Windows 11 before 24H2, can't answer `display_hdr_active` but do know this.
++fn older_windows_hdr_active(window_handle: HWND) -> bool {
++    let monitor = unsafe { MonitorFromWindow(window_handle, MONITOR_DEFAULTTONEAREST) };
++    let Some(path) = monitor_path(monitor) else {
++        return false;
++    };
++    let mut color_info: DisplayconfigGetAdvancedColorInfo = unsafe { mem::zeroed() };
++    color_info.header = DISPLAYCONFIG_DEVICE_INFO_HEADER {
++        _type: DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
++        size: mem::size_of::<DisplayconfigGetAdvancedColorInfo>() as u32,
++        adapterId: path.targetInfo.adapterId,
++        id: path.targetInfo.id,
++    };
++    // SAFETY: the header holds the size of the whole struct, which Windows fills in.
++    let status = unsafe { DisplayConfigGetDeviceInfo(&mut color_info.header) };
++    let enabled = color_info.value & 0b10 != 0;
++    let only_wide_colors = color_info.value & 0b100 != 0;
++    status == ERROR_SUCCESS as LONG && enabled && !only_wide_colors
+ }
+ 
+ fn monitor_device_name(monitor: HMONITOR) -> Option<[u16; 32]> {
+diff --git a/src/stremio_app/stremio_wevbiew/wevbiew.rs b/src/stremio_app/stremio_wevbiew/wevbiew.rs
+index 85acafd..cd15eaf 100644
+--- a/src/stremio_app/stremio_wevbiew/wevbiew.rs
++++ b/src/stremio_app/stremio_wevbiew/wevbiew.rs
+@@ -1,5 +1,6 @@
+ use crate::stremio_app::constants::{safe_url, SERVER_IPC_KEY};
+ use crate::stremio_app::ipc;
++use crate::stremio_app::strembloom::PAGE_SCRIPT;
+ use native_windows_gui::{self as nwg, PartialUi};
+ use once_cell::unsync::OnceCell;
+ use serde_json::json;
+@@ -313,16 +314,20 @@ impl PartialUi for WebView {
+                         })
+                         .unwrap();
+ 
++                        // Only then the page may open: a page that is already there does not get the script.
++                        let page = webview.clone();
++                        webview.add_script_to_execute_on_document_created(PAGE_SCRIPT, move |_| {
+                         let navigation = endpoint.borrow().clone();
+                         controller_clone
+                             .set(controller)
+                             .expect("Cannot update the controller");
+                         if let Some(endpoint) = navigation {
+-                            if WebView::navigate_webview(&webview, &endpoint).is_err() {
++                            if WebView::navigate_webview(&page, &endpoint).is_err() {
+                                 navigation_tx.send(ipc::RPCResponse::response_message(Some(json!(["app-error", format!("Cannot load WEB UI at '{}'", &endpoint)])))).ok();
+                             }
+                         }
+                         Ok(())
++                        })
+                     })
+             });
+         if let Err(e) = result {
+diff --git a/src/stremio_app/systray.rs b/src/stremio_app/systray.rs
+index 8063fac..242477f 100644
+--- a/src/stremio_app/systray.rs
++++ b/src/stremio_app/systray.rs
+@@ -7,7 +7,7 @@ pub struct SystemTray {
+     pub embed: nwg::EmbedResource,
+     #[nwg_resource(source_embed: Some(&data.embed), source_embed_str: Some("MAINICON"))]
+     pub tray_icon: nwg::Icon,
+-    #[nwg_control(icon: Some(&data.tray_icon), tip: Some("Stremio"))]
++    #[nwg_control(icon: Some(&data.tray_icon), tip: Some("StremBloom"))]
+     #[nwg_events(OnContextMenu: [Self::show_menu])]
+     pub tray: nwg::TrayNotification,
+     #[nwg_control(popup: true)]
+@@ -16,6 +16,8 @@ pub struct SystemTray {
+     pub tray_show_hide: nwg::MenuItem,
+     #[nwg_control(parent: tray_menu, text: "Always on &top")]
+     pub tray_topmost: nwg::MenuItem,
++    #[nwg_control(parent: tray_menu, text: "&HDR and glow")]
++    pub tray_options: nwg::MenuItem,
+     #[nwg_control(parent: tray_menu, text: "&Quit")]
+     pub tray_exit: nwg::MenuItem,
+ }
+diff --git a/src/stremio_app/updater.rs b/src/stremio_app/updater.rs
+index 1c3f05c..a56b0a8 100644
+--- a/src/stremio_app/updater.rs
++++ b/src/stremio_app/updater.rs
+@@ -1,134 +1,138 @@
++//! StremBloom's own updates, in place of Stremio's: those would put the normal Stremio over this app.
++//! The newest version number is on our page at GitHub. The installer comes from our release there.
++//! Nothing is downloaded or installed before someone clicks.
++
+ use std::{
+-    fs,
++    env, fs,
+     os::windows::process::CommandExt,
+     path::{Path, PathBuf},
+-    process::{self, Command, Stdio},
+-    time::{SystemTime, UNIX_EPOCH},
++    process::{Command, Stdio},
+ };
+ 
+ use anyhow::{ensure, Context, Result};
+ use semver::Version;
+-use stremio_updater::{
+-    download_verified_installer, fetch_check_response, fetch_descriptor_bytes,
+-    os_verify::windows::{open_locked_for_verify, verify_windows_pe_handle, RevocationMode},
+-    rehash_open_file, verify_descriptor_bytes, TrustPolicy, VerifiedRelease, VerifyContext,
++use winapi::um::winbase::{CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW};
++
++use super::{
++    constants::APP_NAME,
++    strembloom::{RELEASES, VERSION},
+ };
+-use url::Url;
+-use winapi::um::winbase::CREATE_BREAKAWAY_FROM_JOB;
+ 
+-use super::constants::APP_NAME;
++const PAGE: &str = "https://robinmiljoen.github.io/StremBloom-Stremio";
++const INSTALLER: &str = "StremBloom-Setup.exe";
+ 
++#[derive(Clone)]
+ pub struct Update {
+     pub version: Version,
+-    file: PathBuf,
+-    staging_dir: PathBuf,
+-    release: VerifiedRelease,
++    address: String,
+ }
+ 
+ impl Update {
++    /// Downloads the installer and starts it. It waits until this app is closed.
+     pub fn install(&self) -> Result<()> {
+-        let mut file = open_locked_for_verify(&self.file)?;
+-        rehash_open_file(&mut file, self.release.size, &self.release.sha256)?;
+-        verify_windows_pe_handle(&file, &self.file, RevocationMode::InstallCacheOnly)?;
+-
+-        for entry in fs::read_dir(&self.staging_dir)? {
+-            let entry = entry?;
+-            ensure!(
+-                entry.path() == self.file && entry.file_type()?.is_file(),
+-                "Unexpected entry in update directory"
+-            );
+-        }
+-        let installer = Command::new(&self.file)
+-            .current_dir(&self.staging_dir)
++        let folder = updates_dir()?;
++        fs::create_dir_all(&folder)?;
++        let file = folder.join(INSTALLER);
++        download(&self.address, &file)?;
++        Command::new(&file)
++            .current_dir(&folder)
+             .args([
+                 "/SILENT",
+                 "/NOCANCEL",
+                 "/FORCECLOSEAPPLICATIONS",
+-                "/MERGETASKS=runapp",
++                "/UPDATE=1",
+             ])
+             .creation_flags(CREATE_BREAKAWAY_FROM_JOB)
+             .stdin(Stdio::null())
+             .stdout(Stdio::null())
+             .stderr(Stdio::null())
+-            .spawn()?;
+-        drop(file);
+-        println!("Updater started. (PID {})", installer.id());
++            .spawn()
++            .context("The installer does not start")?;
+         Ok(())
+     }
+-
+-    pub fn cleanup(self) {
+-        remove_staging_dir(&self.staging_dir);
+-    }
+ }
+ 
+ fn updates_dir() -> Result<PathBuf> {
+-    let dir = dirs::data_local_dir()
+-        .context("Local app data directory is unavailable")?
++    Ok(dirs::data_local_dir()
++        .context("Windows gives no folder for app data")?
+         .join(APP_NAME)
+-        .join("updates");
+-    fs::create_dir_all(&dir)?;
+-    ensure!(
+-        fs::symlink_metadata(&dir)?.is_dir(),
+-        "Invalid updates directory"
+-    );
+-    Ok(dir)
++        .join("updates"))
+ }
+ 
+-fn remove_staging_dir(dir: &Path) {
+-    if let Err(error) = fs::remove_dir_all(dir) {
+-        eprintln!("Failed to remove {}: {error}", dir.display());
++/// The installer of the last update is of no more use.
++pub fn cleanup_updates() -> Result<()> {
++    let folder = updates_dir()?;
++    if folder.exists() {
++        fs::remove_dir_all(folder)?;
+     }
++    Ok(())
+ }
+ 
+-pub fn cleanup_updates() -> Result<()> {
+-    for entry in fs::read_dir(updates_dir()?)? {
+-        let entry = entry?;
+-        if entry.file_type()?.is_dir() {
+-            remove_staging_dir(&entry.path());
+-        }
+-    }
++/// None if this is the newest version.
++pub fn find_update() -> Result<Option<Update>> {
++    // Another page is only for windows/test.py.
++    let test_page = env::var("STREMBLOOM_PAGE").ok();
++    let page = test_page.as_deref().unwrap_or(PAGE);
++    let output = curl(&format!("{page}/version.txt"))?
++        .args(["--max-time", "20", "--max-filesize", "100"])
++        .output()?;
++    ensure!(output.status.success(), "{}", problem(&output.stderr));
++    let version = newer(&String::from_utf8(output.stdout)?, VERSION)?;
++    Ok(version.map(|version| Update {
++        address: match &test_page {
++            Some(page) => format!("{page}/{INSTALLER}"),
++            None => format!("{RELEASES}/download/v{version}/{INSTALLER}"),
++        },
++        version,
++    }))
++}
++
++fn newer(newest: &str, ours: &str) -> Result<Option<Version>> {
++    let newest = Version::parse(newest.trim())?;
++    Ok((newest > Version::parse(ours.trim())?).then_some(newest))
++}
++
++fn download(address: &str, file: &Path) -> Result<()> {
++    // Stops when nothing comes in for 30 seconds. curl also says so when a part is missing.
++    let output = curl(address)?
++        .args(["--speed-limit", "1", "--speed-time", "30", "--output"])
++        .arg(file)
++        .output()?;
++    ensure!(output.status.success(), "{}", problem(&output.stderr));
+     Ok(())
+ }
+ 
+-pub fn autoupdate(endpoint: &Url, release_candidate: bool, force_update: bool) -> Result<Update> {
+-    let policy = TrustPolicy::production();
+-    let product = env!("CARGO_PKG_NAME");
+-    let response = fetch_check_response(endpoint, product, &policy)?;
+-    let descriptor = fetch_descriptor_bytes(&response.version_desc, &policy)?;
+-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
+-    let context = VerifyContext {
+-        product: product.into(),
+-        channel: if release_candidate { "rc" } else { "stable" }.into(),
+-        arch: env!("ARCH").into(),
+-        current_version: env!("CARGO_PKG_VERSION").parse()?,
+-        allow_same_version: force_update,
+-        now_unix: now.as_secs() as i64,
+-    };
+-    let release = verify_descriptor_bytes(&descriptor, &context, &policy)?;
+-    ensure!(
+-        Version::parse(&response.version)? == release.version,
+-        "Mismatched update versions"
+-    );
++/// Windows has its own curl since 2018. By its full path, so that no other program can take its place.
++fn curl(address: &str) -> Result<Command> {
++    let windows = env::var_os("SystemRoot").context("Windows does not say where it is")?;
++    let mut command = Command::new(Path::new(&windows).join(r"System32\curl.exe"));
++    command
++        .args(["--disable", "--fail", "--silent", "--show-error"])
++        .args(["--location", "--retry", "2", "--connect-timeout", "20"])
++        .creation_flags(CREATE_NO_WINDOW);
++    // Never without encryption, also not when it is sent on to another address.
++    if address.starts_with("https://") {
++        command.args(["--proto", "=https"]);
++    }
++    command.arg(address);
++    Ok(command)
++}
+ 
+-    let staging_dir = updates_dir()?.join(format!("{}-{}", process::id(), now.as_nanos()));
+-    fs::create_dir(&staging_dir)?;
+-    let file = download_and_verify(&release, &staging_dir, &policy)
+-        .inspect_err(|_| remove_staging_dir(&staging_dir))?;
+-    Ok(Update {
+-        version: release.version.clone(),
+-        file,
+-        staging_dir,
+-        release,
+-    })
++fn problem(stderr: &[u8]) -> String {
++    String::from_utf8_lossy(stderr).trim().to_string()
+ }
+ 
+-fn download_and_verify(
+-    release: &VerifiedRelease,
+-    staging_dir: &Path,
+-    policy: &TrustPolicy,
+-) -> Result<PathBuf> {
+-    let dest = download_verified_installer(release, staging_dir, policy, |_, _| {})?;
+-    let file = open_locked_for_verify(&dest)?;
+-    verify_windows_pe_handle(&file, &dest, RevocationMode::BackgroundOnline)?;
+-    Ok(dest)
++#[cfg(test)]
++mod tests {
++    use super::newer;
++
++    #[test]
++    fn only_a_higher_number_is_an_update() {
++        let version = |text: &str| Some(text.parse().unwrap());
++        assert_eq!(newer("0.6.10\n", "0.6.9").unwrap(), version("0.6.10"));
++        assert_eq!(newer("0.6.0", "0.6.0").unwrap(), None);
++        assert_eq!(newer("0.5.0", "0.6.0").unwrap(), None);
++        assert!(newer("<html>", "0.6.0").is_err());
++        assert!(newer("", "0.6.0").is_err());
++    }
+ }
+diff --git a/src/stremio_app/window_settings.rs b/src/stremio_app/window_settings.rs
+index 76179ea..2f15929 100644
+--- a/src/stremio_app/window_settings.rs
++++ b/src/stremio_app/window_settings.rs
+@@ -106,7 +106,7 @@ fn settings_path() -> PathBuf {
+     env::var_os("APPDATA")
+         .map(PathBuf::from)
+         .unwrap_or_else(env::temp_dir)
+-        .join("Stremio")
++        .join(super::constants::APP_NAME)
+         .join(WINDOW_SETTINGS_FILE)
+ }
+ 

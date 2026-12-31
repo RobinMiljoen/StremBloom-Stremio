@@ -1,0 +1,97 @@
+# Builds StremBloom for Windows and uses it on a clean PC. A part of release.yml, and by itself for the branch windows-test.
+name: Windows
+on:
+  workflow_call:
+  push:
+    branches: [windows-test]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false   # Else our patches don't fit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get Stremio
+        shell: bash
+        run: windows/get-stremio.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/windows/target
+          key: windows-check-${{ hashFiles('build/windows/Cargo.lock', 'build/windows/Cargo.toml') }}
+      - name: Stremio's own checks, and ours
+        working-directory: build/windows
+        run: |
+          cargo clippy --locked --target x86_64-pc-windows-msvc -- -D warnings
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit 1 }
+
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false   # Else our patches don't fit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get Stremio
+        shell: bash
+        run: windows/get-stremio.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/windows/target
+          key: windows-build-${{ hashFiles('build/windows/Cargo.lock', 'build/windows/Cargo.toml') }}
+      - name: Build
+        run: windows/build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: build/StremBloom-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [options, glow, update]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+      - run: pip install websocket-client==1.8.0 pillow==11.3.0
+      - name: Install it like the README says
+        run: |
+          $p = Start-Process .\StremBloom-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$pwd\install.log" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content install.log -Tail 40; exit 1 }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\StremBloom" | Select-Object Name, Length
+      - name: Use it
+        run: python windows/test.py ${{ matrix.part }} "$env:LOCALAPPDATA\Programs\StremBloom\StremBloom.exe" StremBloom-Setup.exe out
+      - name: Remove it again
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\StremBloom\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          foreach ($file in "$env:LOCALAPPDATA\Programs\StremBloom\StremBloom.exe", "$env:LOCALAPPDATA\Programs\StremBloom\server.js", 'HKCU:\Software\Classes\stremio') {
+            if (Test-Path $file) { Write-Output "FAIL still there: $file"; exit 1 }
+          }
+          Write-Output 'ok   removed'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-test-${{ matrix.part }}
+          path: |
+            out/*.png
+            out/*.log
+            install.log
+          retention-days: 7

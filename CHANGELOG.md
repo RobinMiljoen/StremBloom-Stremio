@@ -2,6 +2,13 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.6.0
+**StremBloom is there for Windows too.** Download `StremBloom-Setup.exe`. It installs next to the normal Stremio.
+- **The glow on Windows**, with its strength, Clean up static and Compare. It is in Stremio's settings under **HDR and glow**, and on Ctrl+G and Ctrl+Shift+G. Real HDR video is something Stremio for Windows can do by itself.
+- **Open in SyncBloom** and updates with one click work on Windows as well.
+- **First version for Windows:** tested on a computer without an HDR screen. Tell us how the glow looks on yours.
+- **Linux:** nothing new in the app.
+
 ## 0.5.0
 **StremGlow is called StremBloom now.** It is the same app, and you stay logged in.
 - **Install this one by hand once:** StremGlow can't find it by itself, because the page with the updates has a new address. How: see Install on github.com/RobinMiljoen/StremBloom-Stremio. After that, the Update button works again.

@@ -1,19 +1,31 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="icon/title-dark.png"><img src="icon/title-light.png" width="430" alt="StremBloom"></picture></h1>
 
-HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), and a glow that makes normal video, such as most anime, look good on an HDR screen.
+For Linux and Windows. HDR for the official [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), and a glow for [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell) and [for Windows](https://github.com/Stremio/stremio-shell-ng) that makes normal video, such as most anime, look good on an HDR screen.
 
 It is a small set of changes on top of Stremio. It stays the Stremio you know, with your own account and add-ons, and it installs next to your normal Stremio, with the same rights on your PC.
 
-> **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film and hiding to the tray were not tested yet.
+> **Early test version.** Tried on one PC: KDE Plasma on Wayland, an AMD card and an OLED screen. Normal video with the glow was watched on it. A real HDR film and hiding to the tray were not tested yet. **The Windows version is newer still:** GitHub clicks through it on a Windows computer before every release, but nobody has seen its glow on a real HDR screen yet.
 
 **Not made by Stremio, and not connected to them.** The name and logo of Stremio are theirs. Our icon is their logo in other colours, to show what StremBloom is built on.
 
 ## What it does
-- **HDR films and series** go to the screen as real HDR, inside Stremio.
+- **HDR films and series** go to the screen as real HDR, inside Stremio. (On Windows, Stremio does that by itself.)
 - **The glow** is for video that was never made in HDR. Bright parts get brighter than normal white, dark parts stay as they are. It is an effect (inverse tone mapping): it guesses, and it cannot bring back detail that is not in the video. It switches itself off for real HDR video.
 - **Static** (small dots from compression) is taken out a little while the glow is on.
 
 - **Open in SyncBloom:** right-click a source to watch it together with friends in [SyncBloom](https://github.com/RobinMiljoen/SyncBloom-Syncplay). Only there if SyncBloom is on your PC, in a version that can do this.
+
+## Windows
+You need Windows 10 (version 1809 or newer) or 11, a normal 64-bit PC, and for the glow a screen with HDR **switched on** in Windows (Win+Alt+B).
+1. Download `StremBloom-Setup.exe` from the [newest release](https://github.com/RobinMiljoen/StremBloom-Stremio/releases/latest) and open it. Windows may warn, because the file is not signed: click **More info**, then **Run anyway**. It needs no administrator, but it does need internet: Stremio's streaming server comes from Stremio itself, and is checked.
+2. Start **StremBloom** and log in. Your add-ons come with your account. The normal Stremio stays as it is.
+3. For the glow: click the gear, then **HDR and glow** under StremBloom. Or press **Ctrl+G**. It is also in the menu of the icon in the tray.
+
+**Update:** Stremio's own message about a new version appears, and a click on it downloads StremBloom's new version from this page, installs it and opens it again. To know this, StremBloom reads one small file from our page on GitHub when it opens and twice a day.
+**Remove it:** in Windows' Settings, under Apps. It asks if your login and options may go too.
+**Not on Windows:** HDR on or off (Stremio decides that by your screen), Smooth skies (Stremio for Windows already does this a little), and What's new inside the app (the button opens the releases page).
+
+The rest of this page is about Linux, except the options: those are the same.
 
 ## What you need
 - Linux with KDE Plasma 6 on Wayland, and a screen with HDR **switched on** in the system settings. Other desktops are not tested. Without support for HDR colours, the video is shown the normal way.
@@ -75,6 +87,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `strembloom.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
 | `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version" |
+| `windows/` | Everything for Windows: Stremio's version (`stremio-version.txt`), our changes (`patches/`), `get-stremio.sh`, `build.ps1`, the installer (`installer.iss`) and `test.py`, which uses the installed app |
 | `icon/` | Stremio's logo, the same one in our colours, and the title above (`scripts/make-title.py`) |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
@@ -87,6 +100,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `tests/keys.sh` | Really presses Ctrl+G and Ctrl+Shift+G |
 | `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
 | `.github/workflows/release.yml` | Builds, signs, tests and makes the release and the update |
+| `.github/workflows/windows.yml` | Builds and tests the Windows version, for `release.yml` and the branch `windows-test` |
 | `.github/workflows/new-stremio.yml` | Looks every Monday for a new Stremio and opens an issue |
 | `VERSION`, `CHANGELOG.md` | The number of StremBloom itself, and what is new |
 | `docs/PLAN.md` | What was done, measured and is still open |
@@ -103,13 +117,17 @@ scripts/build.sh
 ```
 This installs it as well.
 
+**On Windows:** with Git, Rust and Inno Setup 6, run `windows/get-stremio.sh` in Git Bash and then `windows/build.ps1` in PowerShell. That makes `build\StremBloom-Setup.exe`.
+
 ## Make a release
-Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and push to `main`. GitHub builds the file, installs it on a clean PC and starts it. Only if that works, it appears under Releases and as an update.
+Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and push to `main`. GitHub builds the files for Linux and Windows, installs them on clean PCs and tries them. Only if both work, they appear under Releases and as an update.
 
 ## When Stremio gets an update
 1. Put the new version, its commit and the sha256 of its `server.js` in `stremio-version.txt`.
 2. Run `scripts/get-stremio.sh`. It stops with a message if one of our changes no longer fits.
 3. Fix that change if needed, build and test, then make a release.
+
+For Windows the same, with `windows/stremio-version.txt` (version and commit) and `windows/get-stremio.sh`.
 
 ## Made with AI
 The changes in this project were written with AI (Claude). They build on the work of Stremio, Stremio Turbo and mpv. Every project we used or learned from is in [NOTICE.md](NOTICE.md).

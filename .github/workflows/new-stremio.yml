@@ -31,3 +31,21 @@ jobs:
           if scripts/get-stremio.sh > result.txt 2>&1; then fits="All our changes still fit."; else fits="Not all our changes fit any more."; fi
           { echo "We build on $ours. $fits"; echo; echo '```'; tail -15 result.txt; echo '```'; echo 'What to do: "When Stremio gets an update" in the README.'; } > body.md
           gh issue create --title "$title" --body-file body.md
+      # The same for Stremio's Windows app, also when the step above went wrong
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ours=$(head -1 windows/stremio-version.txt)
+          new=$(gh api repos/Stremio/stremio-shell-ng/releases/latest --jq .tag_name)
+          [[ $new =~ ^v[0-9.]+$ ]] || { echo "Odd version: $new"; exit 1; }
+          echo "We build on $ours, the newest is $new"
+          [ "$new" != "$ours" ] || exit 0
+          title="Stremio $new for Windows is out"
+          found=$(gh issue list --state all --limit 200 --json title --jq '.[].title')
+          if grep -qxF "$title" <<< "$found"; then echo "There is an issue already"; exit 0; fi
+          commit=$(gh api "repos/Stremio/stremio-shell-ng/commits/$new" --jq .sha)
+          printf '%s\n%s\n' "$new" "$commit" > windows/stremio-version.txt
+          if windows/get-stremio.sh > result.txt 2>&1; then fits="Our changes still fit."; else fits="Our changes do not fit any more."; fi
+          { echo "We build on $ours. $fits"; echo; echo '```'; tail -15 result.txt; echo '```'; echo 'What to do: "When Stremio gets an update" in the README.'; } > body.md
+          gh issue create --title "$title" --body-file body.md

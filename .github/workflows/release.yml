@@ -56,6 +56,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # StremBloom-Setup.exe, built and tried on Windows
+  windows:
+    needs: check
+    if: needs.check.outputs.new == 'yes' || github.ref_name == 'release-test'
+    uses: ./.github/workflows/windows.yml
+
   # Only this job has the key. It runs nothing that was downloaded for the build.
   sign:
     needs: build
@@ -112,7 +118,7 @@ jobs:
             WAYLAND_DISPLAY=wl-test timeout 180 tests/smoke.sh || { cat weston.log; exit 1; }'
 
   release:
-    needs: [check, try]
+    needs: [check, try, windows]
     if: github.ref_name == 'main'
     runs-on: ubuntu-24.04
     permissions:
@@ -122,14 +128,17 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: download
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
-          printf '\n**Linux:** download the `.flatpak` file below. How to install it: [README](https://github.com/%s#install).\n' "$GITHUB_REPOSITORY" >> notes.md
-          gh release create "v$VERSION" StremBloom-*.flatpak --target "$GITHUB_SHA" --title "StremBloom $VERSION" --notes-file notes.md
+          printf '\n**Windows:** download `StremBloom-Setup.exe` below and open it. **Linux:** download the `.flatpak` file. More about installing: [README](https://github.com/%s#install).\n' "$GITHUB_REPOSITORY" >> notes.md
+          gh release create "v$VERSION" StremBloom-*.flatpak StremBloom-Setup.exe --target "$GITHUB_SHA" --title "StremBloom $VERSION" --notes-file notes.md
 
   # The place StremBloom updates from: https://robinmiljoen.github.io/StremBloom-Stremio
   # Failed after the release was made? Run only this job again, on the page of this run.

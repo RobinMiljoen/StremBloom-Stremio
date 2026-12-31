@@ -6,7 +6,8 @@
 4. **Updates.** Check for a new Stremio version and say if our changes still fit.
 5. **Done 2026-12-30. Releases** with a ready download for Linux, built and tested by GitHub.
 6. **Watching together.** The glow in SyncBloom, with mpv as the player.
-7. **Later:** offer the HDR part to Stremio itself. A Windows version only if it is needed: Stremio's Windows app already has HDR settings.
+7. **Later:** offer the HDR part to Stremio itself.
+8. **Built 2026-12-31. Windows.** On Stremio's own Windows app, which already does HDR, so only the glow, its options, Open in SyncBloom and updates are ours. The glow waits until Windows has HDR on for the screen. Still to do: look at it on a real HDR screen.
 
 ## Measured so far (2026-12-30)
 The glow, on an AMD RX 7700 XT with `scripts/test-glow.py`: tones up to 30% of normal white do not change, white goes from 203 to about 400 nits, colours stay the same. Small differences (grain) get at most 1.9 times stronger. The first version started at half of white and made them 2.5 times stronger, which was visible as noise. A full red, green or blue gets as much glow as white. With the smoothing (mpv's `deband`) noise in a plain sky goes back to about the level without glow, and drawn lines stay sharp (`scripts/test-sky.py`).

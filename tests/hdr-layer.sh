@@ -2,7 +2,7 @@
 # Plays two test clips in io.github.robinmiljoen.StremGlow on an invisible KDE screen, apart from the real desktop.
 # Use: tests/hdr-layer.sh name hdr|sdr pq|normal [extra flatpak arguments]
 #   pq: mpv is told to send HDR, because the invisible screen has none itself.
-# Good: "app exit 0", all five /say steps, and with pq: set_primaries_named(6) and set_tf_named(11).
+# Good: "app exit 0", all six /say steps (with "time goes on"), and with pq: set_primaries_named(6) and set_tf_named(11).
 # Pictures and logs: build/hdrtest/<name>. Needs KDE (kwin_wayland, spectacle), ffmpeg and python3.
 R=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 # This test empties its own folder, so no spaces or odd characters in its path.

@@ -2,6 +2,14 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.3.0
+**Install this one by hand once more. After that, updating is one click.**
+- **An Update button** appears in the title bar when there is a new StremGlow. Discover and `flatpak update` can update it too.
+- **Play Next** no longer makes the player lose track of the video (fix by PittsGitHub).
+- **Downloading a video** no longer has to end in a "404": newer streaming server from Stremio.
+- **KDE's media controls** show where you are in the video, and how long it is (fix by assembledev).
+- **Safer:** Stremio's page can only give the player the few commands it needs (fix by kKaskak of Stremio).
+
 ## 0.2.0
 See the difference yourself, while you watch:
 - **Compare** is in the menu at the top right now, and on Ctrl+Shift+G, also in full screen. Left is the normal picture, right the glow. It works right away, also when the glow is off.

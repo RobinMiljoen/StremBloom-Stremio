@@ -1,0 +1,33 @@
+# Every Monday: is there a newer Stremio than the one we build on? Then an issue says so, and if our changes still fit.
+# It never makes a release by itself: a new Stremio can break the HDR part.
+name: New Stremio
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ours=$(head -1 stremio-version.txt)
+          new=$(gh api repos/Stremio/stremio-linux-shell/releases/latest --jq .tag_name)
+          [[ $new =~ ^v[0-9.]+$ ]] || { echo "Odd version: $new"; exit 1; }
+          echo "We build on $ours, the newest is $new"
+          [ "$new" != "$ours" ] || exit 0
+          title="Stremio $new is out"
+          found=$(gh issue list --state all --limit 200 --json title --jq '.[].title')
+          if grep -qxF "$title" <<< "$found"; then echo "There is an issue already"; exit 0; fi
+          commit=$(gh api "repos/Stremio/stremio-linux-shell/commits/$new" --jq .sha)
+          printf '%s\n%s\n%s\n' "$new" "$commit" "$(sed -n 3p stremio-version.txt)" > stremio-version.txt
+          if scripts/get-stremio.sh > result.txt 2>&1; then fits="All our changes still fit."; else fits="Not all our changes fit any more."; fi
+          { echo "We build on $ours. $fits"; echo; echo '```'; tail -15 result.txt; echo '```'; echo 'What to do: "When Stremio gets an update" in the README.'; } > body.md
+          gh issue create --title "$title" --body-file body.md

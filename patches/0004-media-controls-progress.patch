@@ -1,0 +1,341 @@
+diff --git a/src/app/imp.rs b/src/app/imp.rs
+index dac004c..4fb852a 100644
+--- a/src/app/imp.rs
++++ b/src/app/imp.rs
+@@ -115,10 +115,30 @@ impl ApplicationImpl for Application {
+             }
+         ));
+ 
++        video.connect_seeked(clone!(
++            #[weak]
++            mpris,
++            move |position| {
++                mpris.set_position(position, true);
++            }
++        ));
++
+         video.connect_mpv_property_change(clone!(
+             #[weak]
+             webview,
++            #[weak]
++            mpris,
+             move |name, value| {
++                match (name, value.as_ref().and_then(|v| v.as_f64())) {
++                    ("duration", duration) => mpris.set_duration(duration),
++                    ("time-pos", Some(position)) => mpris.set_position(position, false),
++                    _ => {}
++                }
++
++                let Some(value) = value else {
++                    return;
++                };
++
+                 let message = ipc::create_response(IpcEvent::Mpv(IpcEventMpv::Change((
+                     name.to_string(),
+                     value,
+diff --git a/src/app/mpris/imp.rs b/src/app/mpris/imp.rs
+index b369621..38cdf7a 100644
+--- a/src/app/mpris/imp.rs
++++ b/src/app/mpris/imp.rs
+@@ -1,19 +1,27 @@
+-use std::cell::RefCell;
+-use std::{rc::Rc, sync::OnceLock};
++use std::cell::{Cell, RefCell};
++use std::{rc::Rc, sync::OnceLock, time::Duration};
+ 
+ use gtk::glib::JoinHandle;
+ use gtk::glib::{self, subclass::Signal};
+ use gtk::{glib::clone, prelude::*, subclass::prelude::*};
+-use mpris_server::{Metadata, PlaybackStatus, Player};
++use mpris_server::{Metadata, PlaybackStatus, Player, Time};
+ use tracing::error;
+ 
+ use crate::app::config::{APP_ID, APP_NAME};
+ use crate::spawn_local;
+ 
++fn mpv_time(seconds: f64) -> Time {
++    Time::from_micros((seconds.max(0.0) * 1_000_000.0).round() as i64)
++}
++
+ #[derive(Default)]
+ pub struct Mpris {
+     player: RefCell<Option<Rc<Player>>>,
+     task: RefCell<Option<JoinHandle<()>>>,
++    metadata: RefCell<Metadata>,
++    duration_timeout: Cell<Option<glib::SourceId>>,
++    position: Cell<Time>,
++    paused: Cell<Option<bool>>,
+ }
+ 
+ #[glib::object_subclass]
+@@ -93,7 +101,15 @@ impl Mpris {
+                 player.connect_raise(move |_| emit_raise());
+ 
+                 let player = Rc::new(player);
+-                object.imp().player.replace(Some(player.clone()));
++
++                // mpv and the web UI can both send updates while the bus name is acquired.
++                let mpris = object.imp();
++                player.set_position(mpris.position.get());
++                mpris.player.replace(Some(player.clone()));
++                mpris.publish_metadata();
++                if let Some(paused) = mpris.paused.get() {
++                    mpris.set_status(paused);
++                }
+ 
+                 player.run().await;
+             }
+@@ -107,10 +123,15 @@ impl Mpris {
+             task.abort();
+         }
+ 
++        self.cancel_duration_update();
+         self.player.replace(None);
++        self.metadata.take();
++        self.position.set(Time::ZERO);
++        self.paused.set(None);
+     }
+ 
+     pub fn set_status(&self, paused: bool) {
++        self.paused.set(Some(paused));
+         if let Some(player) = self.player.borrow().clone() {
+             spawn_local!(async move {
+                 let status = match paused {
+@@ -125,14 +146,74 @@ impl Mpris {
+         }
+     }
+ 
++    pub fn set_position(&self, seconds: f64, seeked: bool) {
++        let position = mpv_time(seconds);
++        self.position.set(position);
++        if let Some(player) = self.player.borrow().as_ref() {
++            player.set_position(position);
++            if seeked {
++                let player = player.clone();
++                spawn_local!(async move {
++                    if let Err(e) = player.seeked(position).await {
++                        error!("Failed to emit Seeked: {e}");
++                    }
++                });
++            }
++        }
++    }
++
++    fn cancel_duration_update(&self) {
++        if let Some(timeout) = self.duration_timeout.take() {
++            timeout.remove();
++        }
++    }
++
++    pub fn set_duration(&self, seconds: Option<f64>) {
++        self.cancel_duration_update();
++        let length = seconds.map(mpv_time).filter(|time| *time > Time::ZERO);
++        let previous = self.metadata.borrow().length();
++        if previous == length {
++            return;
++        }
++        if previous.is_some() {
++            self.metadata.borrow_mut().set_length(None);
++            self.publish_metadata();
++        }
++        let Some(length) = length else {
++            return;
++        };
++
++        // For streams without a fixed length, mpv can report the end of the
++        // buffer as a continuously growing duration. Wait for it to settle.
++        let timeout = glib::timeout_add_local_once(
++            Duration::from_millis(500),
++            clone!(
++                #[weak(rename_to = mpris)]
++                self,
++                move || {
++                    mpris.duration_timeout.take();
++                    mpris.metadata.borrow_mut().set_length(Some(length));
++                    mpris.publish_metadata();
++                }
++            ),
++        );
++        self.duration_timeout.set(Some(timeout));
++    }
++
+     pub fn set_metadata(&self, title: String, artist: Option<String>, art_url: Option<String>) {
++        {
++            let mut metadata = self.metadata.borrow_mut();
++            metadata.set_title(Some(title));
++            metadata.set_artist(Some(artist));
++            metadata.set_art_url(art_url);
++        }
++        self.publish_metadata();
++    }
++
++    fn publish_metadata(&self) {
+         if let Some(player) = self.player.borrow().clone() {
++            let metadata = self.metadata.borrow().clone();
+             spawn_local!(async move {
+-                let mut metadata = Metadata::new();
+-                metadata.set_title(Some(title));
+-                metadata.set_artist(Some(artist.map_or(vec![], |artist| vec![artist])));
+-                metadata.set_art_url(art_url);
+-
+                 if let Err(e) = player.set_metadata(metadata).await {
+                     error!("Failed to set metadata: {e}");
+                 }
+diff --git a/src/app/mpris/mod.rs b/src/app/mpris/mod.rs
+index 2faa105..6c7848f 100644
+--- a/src/app/mpris/mod.rs
++++ b/src/app/mpris/mod.rs
+@@ -25,6 +25,14 @@ impl Mpris {
+         self.imp().set_status(paused);
+     }
+ 
++    pub fn set_duration(&self, duration: Option<f64>) {
++        self.imp().set_duration(duration);
++    }
++
++    pub fn set_position(&self, position: f64, seeked: bool) {
++        self.imp().set_position(position, seeked);
++    }
++
+     pub fn set_metadata(&self, title: String, artist: Option<String>, art_url: Option<String>) {
+         self.imp().set_metadata(title, artist, art_url);
+     }
+diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
+index d5621bc..b6bd047 100644
+--- a/src/app/video/imp.rs
++++ b/src/app/video/imp.rs
+@@ -230,7 +230,7 @@ impl Video {
+         self.set_property("deband", smoothing > 0);
+     }
+ 
+-    fn on_event<T: Fn(Event)>(&self, callback: T) {
++    fn on_event<T: FnMut(Event)>(&self, mut callback: T) {
+         while let Some(result) = self.mpv.borrow().wait_event(0.0) {
+             match result {
+                 Ok(event) => callback(event),
+@@ -304,6 +304,9 @@ impl ObjectImpl for Video {
+                     .param_types([str::static_type(), Variant::static_type()])
+                     .build(),
+                 Signal::builder("playback-started").build(),
++                Signal::builder("seeked")
++                    .param_types([f64::static_type()])
++                    .build(),
+                 Signal::builder("playback-ended")
+                     .param_types([str::static_type()])
+                     .build(),
+@@ -333,6 +336,7 @@ impl WidgetImpl for Video {
+                 #[weak]
+                 object,
+                 async move {
++                    let mut seeking = false;
+                     while let Ok(event) = receiver.recv_async().await {
+                         match event {
+                             EventCallback::Render => {
+@@ -342,22 +346,31 @@ impl WidgetImpl for Video {
+                                 video.on_event(|event| match event {
+                                     Event::VideoReconfig => video.update_glow(),
+                                     Event::StartFile => {
++                                        seeking = false;
+                                         object.emit_by_name::<()>("playback-started", &[]);
+                                     }
++                                    Event::Seek => seeking = true,
++                                    Event::PlaybackRestart if seeking => {
++                                        seeking = false;
++                                        if let Ok(position) =
++                                            video.mpv.borrow().get_property::<f64>("time-pos")
++                                        {
++                                            object.emit_by_name::<()>("seeked", &[&position]);
++                                        }
++                                    }
+                                     Event::PropertyChange { name, change, .. } => {
+                                         let value = match change {
+                                             PropertyData::Str(v) => Some(v.to_variant()),
+                                             PropertyData::Flag(v) => Some(v.to_variant()),
+                                             PropertyData::Double(v) => Some(v.to_variant()),
+-                                            _ => None,
++                                            PropertyData::None => None,
++                                            _ => return,
+                                         };
+ 
+-                                        if let Some(value) = value {
+-                                            object.emit_by_name::<()>(
+-                                                "property-changed",
+-                                                &[&name, &value],
+-                                            );
+-                                        }
++                                        object.emit_by_name::<()>(
++                                            "property-changed",
++                                            &[&name, &value],
++                                        );
+                                     }
+                                     Event::EndFile(reason) => {
+                                         let reason = match reason {
+diff --git a/src/app/video/mod.rs b/src/app/video/mod.rs
+index 6edff1c..2fe0bec 100644
+--- a/src/app/video/mod.rs
++++ b/src/app/video/mod.rs
+@@ -27,33 +27,23 @@ impl Default for Video {
+ }
+ 
+ impl Video {
+-    pub fn connect_mpv_property_change<T: Fn(&str, Value) + 'static>(&self, callback: T) {
++    pub fn connect_mpv_property_change<T: Fn(&str, Option<Value>) + 'static>(&self, callback: T) {
+         self.connect_closure(
+             "property-changed",
+             false,
+-            closure_local!(move |_: Video, name: &str, value: Variant| {
+-                match name {
+-                    name if FLOAT_PROPERTIES.contains(&name) => {
+-                        if let Some(value) = value.get::<f64>() {
+-                            callback(name, Value::Number(Number::from_f64(value).unwrap()))
+-                        }
+-                    }
+-                    name if BOOL_PROPERTIES.contains(&name) => {
+-                        if let Some(value) = value.get::<bool>() {
+-                            callback(name, Value::Bool(value))
+-                        }
+-                    }
+-                    name if STRING_PROPERTIES.contains(&name) => {
+-                        if let Some(value) = value.get::<String>() {
+-                            if let Ok(json_value) = serde_json::from_str::<Value>(&value) {
+-                                callback(name, json_value)
+-                            } else {
+-                                callback(name, Value::String(value))
+-                            }
+-                        }
+-                    }
+-                    _ => {}
+-                };
++            closure_local!(move |_: Video, name: &str, value: Option<Variant>| {
++                let value = value.and_then(|value| match name {
++                    name if FLOAT_PROPERTIES.contains(&name) => value
++                        .get::<f64>()
++                        .and_then(Number::from_f64)
++                        .map(Value::Number),
++                    name if BOOL_PROPERTIES.contains(&name) => value.get::<bool>().map(Value::Bool),
++                    name if STRING_PROPERTIES.contains(&name) => value
++                        .get::<String>()
++                        .map(|s| serde_json::from_str(&s).unwrap_or(Value::String(s))),
++                    _ => None,
++                });
++                callback(name, value);
+             }),
+         );
+     }
+@@ -68,6 +58,16 @@ impl Video {
+         );
+     }
+ 
++    pub fn connect_seeked<T: Fn(f64) + 'static>(&self, callback: T) {
++        self.connect_closure(
++            "seeked",
++            false,
++            closure_local!(move |_: Video, position: f64| {
++                callback(position);
++            }),
++        );
++    }
++
+     pub fn connect_playback_ended<T: Fn(&str) + 'static>(&self, callback: T) {
+         self.connect_closure(
+             "playback-ended",

@@ -1,0 +1,247 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d907a3b..29ac331 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2619,6 +2619,7 @@ dependencies = [
+  "discord-rich-presence",
+  "epoxy",
+  "flume",
++ "futures-util",
+  "gdk4-wayland",
+  "gettext-rs",
+  "gtk4",
+diff --git a/Cargo.toml b/Cargo.toml
+index a9f97fe..980b358 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -20,7 +20,7 @@ gdk-wayland = { package = "gdk4-wayland", version = "0.11.4", features = ["v4_20
+ adw = { package = "libadwaita", version = "0.9.2", features = ["v1_8"] }
+ wayland-protocols = { version = "0.32.12", features = ["client", "staging"] }
+ webkit = { package = "webkit6", version = "0.6.1", features = ["v2_52"] }
+-ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser"] }
++ashpd = { version = "0.13.13", features = ["background", "gtk4", "inhibit", "open_uri", "file_chooser", "flatpak"] }
+ ksni = "0.3.6"
+ mpris-server = "0.10.0"
+ clap = { version = "4.6.5", features = ["derive"] }
+@@ -29,6 +29,7 @@ tokio = { version = "1.53.1", features = ["full"] }
+ libloading = "0.9.0"
+ epoxy = "0.1.0"
+ flume = "0.12.0"
++futures-util = "0.3"
+ tracing = "0.1.44"
+ tracing-subscriber = "0.3.23"
+ serde = "1.0.229"
+diff --git a/data/stremglow.metainfo.xml b/data/stremglow.metainfo.xml
+index 1d38f66..013e0b1 100644
+--- a/data/stremglow.metainfo.xml
++++ b/data/stremglow.metainfo.xml
+@@ -16,4 +16,7 @@
+     <url type="bugtracker">https://github.com/RobinMiljoen/StremGlow/issues</url>
+     <launchable type="desktop-id">io.github.robinmiljoen.StremGlow.desktop</launchable>
+     <content_rating type="oars-1.1"/>
++    <releases>
++        <release version="@VERSION@" date="@DATE@"/>
++    </releases>
+ </component>
+diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
+index b75da0d..b06d99e 100644
+--- a/flatpak/com.stremio.Stremio.Devel.json
++++ b/flatpak/com.stremio.Stremio.Devel.json
+@@ -71,6 +71,7 @@
+                 "install -Dm644 data/com.stremio.Stremio.desktop /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
+                 "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' -e 's/^Name=.*/Name=StremGlow/' -e 's/^Comment=.*/Comment=Stremio with HDR and a glow for normal video/' /app/share/applications/io.github.robinmiljoen.StremGlow.desktop",
+                 "install -Dm644 data/stremglow.metainfo.xml /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
++                "sed -i -f data/stremglow-version.sed /app/share/metainfo/io.github.robinmiljoen.StremGlow.metainfo.xml",
+                 "install -Dm644 data/com.stremio.Stremio.service /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
+                 "sed -i -e 's/com.stremio.Stremio/io.github.robinmiljoen.StremGlow/g' /app/share/dbus-1/services/io.github.robinmiljoen.StremGlow.service",
+                 "install -Dm644 target/schemas/gschemas.compiled -t /app/share/glib-2.0/schemas/",
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 5ffa2f6..2309381 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -6,6 +6,7 @@ mod imp;
+ mod ipc;
+ mod mpris;
+ mod tray;
++mod update;
+ mod video;
+ mod webview;
+ mod window;
+diff --git a/src/app/style.css b/src/app/style.css
+index 95cb51b..e9a9513 100644
+--- a/src/app/style.css
++++ b/src/app/style.css
+@@ -53,4 +53,9 @@ headerbar.kde menubutton > button {
+ 
+ headerbar.kde .title {
+     font-weight: normal;
+-}
+\ No newline at end of file
++}
++
++headerbar.kde button.suggested-action {
++    min-height: 0px;
++    padding: 2px 10px;
++}
+diff --git a/src/app/update.rs b/src/app/update.rs
+new file mode 100644
+index 0000000..564c73a
+--- /dev/null
++++ b/src/app/update.rs
+@@ -0,0 +1,103 @@
++//! The Update button in the title bar. Flatpak looks for a new StremGlow in the place it was installed
++//! from, asks the user, and installs it. The new version starts the next time StremGlow is opened.
++
++use adw::prelude::*;
++use ashpd::flatpak::{
++    CreateUpdateMonitorOptions, Flatpak,
++    update_monitor::{UpdateMonitor, UpdateOptions, UpdateStatus},
++};
++use futures_util::StreamExt;
++use gtk::glib::{self, clone};
++use tracing::warn;
++
++use crate::spawn_local;
++
++/// Shows the button once there is something new. Without Flatpak's help it just stays hidden.
++pub fn watch(button: &gtk::Button) {
++    spawn_local!(clone!(
++        #[weak]
++        button,
++        async move {
++            if let Err(error) = wait_for_update(&button).await {
++                warn!("Not looking for updates: {error}");
++            }
++        }
++    ));
++}
++
++async fn wait_for_update(button: &gtk::Button) -> ashpd::Result<()> {
++    let monitor = Flatpak::new()
++        .await?
++        .create_update_monitor(CreateUpdateMonitorOptions::default())
++        .await?;
++    let mut available = monitor.receive_update_available().await?;
++
++    let clicks = flume::bounded::<()>(1);
++    button.connect_clicked(move |_| {
++        clicks.0.try_send(()).ok();
++    });
++
++    while let Some(info) = available.next().await {
++        // Already installed, for example by Discover: only a restart is needed.
++        if info.local_commit() == info.remote_commit() {
++            show_done(button);
++            return Ok(());
++        }
++
++        button.set_visible(true);
++        while clicks.1.recv_async().await.is_ok() {
++            button.set_sensitive(false);
++            match install(&monitor, button).await {
++                Ok(()) => {
++                    show_done(button);
++                    return Ok(());
++                }
++                Err(error) => {
++                    warn!("The update failed: {error}");
++                    button.set_label("Update failed, try again");
++                    button.set_tooltip_text(Some(&error));
++                    button.set_sensitive(true);
++                }
++            }
++        }
++    }
++
++    Ok(())
++}
++
++async fn install(monitor: &UpdateMonitor, button: &gtk::Button) -> Result<(), String> {
++    let mut progress = monitor
++        .receive_progress()
++        .await
++        .map_err(|error| error.to_string())?;
++    let window = match button.native() {
++        Some(native) => ashpd::WindowIdentifier::from_native(&native).await,
++        None => None,
++    };
++    monitor
++        .update(window.as_ref(), UpdateOptions::default())
++        .await
++        .map_err(|error| error.to_string())?;
++
++    while let Some(step) = progress.next().await {
++        match step.status() {
++            Some(UpdateStatus::Done | UpdateStatus::Empty) => return Ok(()),
++            Some(UpdateStatus::Failed) => {
++                return Err(step.error_message().unwrap_or("unknown reason").to_string());
++            }
++            _ => button.set_label(&format!("Updating {}%", step.progress().unwrap_or(0))),
++        }
++    }
++
++    Err("Flatpak stopped".to_string())
++}
++
++fn show_done(button: &gtk::Button) {
++    button.set_label("Updated: restart StremGlow");
++    button.set_tooltip_text(Some("Click to close it, also from the tray. Then open it again"));
++    button.set_sensitive(true);
++    button.set_visible(true);
++    button.connect_clicked(|button| {
++        button.activate_action("app.quit", None).ok();
++    });
++}
+diff --git a/src/app/window/imp.rs b/src/app/window/imp.rs
+index 455153c..9406cc0 100644
+--- a/src/app/window/imp.rs
++++ b/src/app/window/imp.rs
+@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
+ use tracing::error;
+ 
+ use crate::{
+-    app::{config::APP_ID, ext::ASHPDExt},
++    app::{config::APP_ID, ext::ASHPDExt, update},
+     spawn_local,
+     utils::IS_DESKTOP_KDE,
+ };
+@@ -35,6 +35,8 @@ pub struct Window {
+     #[template_child]
+     header: TemplateChild<adw::HeaderBar>,
+     #[template_child]
++    update: TemplateChild<gtk::Button>,
++    #[template_child]
+     pub overlay: TemplateChild<gtk::Overlay>,
+     pub inhibit_request: Arc<Mutex<Option<Request<()>>>>,
+ }
+@@ -166,6 +168,8 @@ impl ObjectImpl for Window {
+             self.obj().add_css_class("devel");
+         }
+ 
++        update::watch(&self.update);
++
+         self.obj().connect_fullscreened_notify(|window| {
+             window.imp().show_header(!window.is_fullscreen());
+         });
+diff --git a/src/app/window/window.ui b/src/app/window/window.ui
+index 12eabb4..4866a65 100644
+--- a/src/app/window/window.ui
++++ b/src/app/window/window.ui
+@@ -43,6 +43,17 @@
+                                 <property name="primary">True</property>
+                             </object>
+                         </child>
++
++                        <child type="end">
++                            <object class="GtkButton" id="update">
++                                <property name="visible">false</property>
++                                <property name="label" translatable="yes">Update StremGlow</property>
++                                <property name="tooltip-text" translatable="yes">There is a new version. Your login and settings stay</property>
++                                <style>
++                                    <class name="suggested-action"/>
++                                </style>
++                            </object>
++                        </child>
+                     </object>
+                 </child>
+ 

@@ -5,6 +5,9 @@
 |---|---|---|
 | [Stremio for Linux](https://github.com/Stremio/stremio-linux-shell), by Stremio (Smart Code OOD) | GPL-3.0-only | The app we change. Downloaded by our script, not kept here |
 | [Stremio Turbo](https://github.com/brunokinast/stremio-turbo) | GPL-3.0, its mpv folder as mpv | The video layer (`src/app/video/layer.rs`) and the change to mpv (`flatpak/mpv-wayland-wid.patch`), both in `patches/0001` |
+| Stremio [pull request 207](https://github.com/Stremio/stremio-linux-shell/pull/207), by PittsGitHub | GPL-3.0-only | `patches/0002`, not changed |
+| Stremio [pull request 161](https://github.com/Stremio/stremio-linux-shell/pull/161), by kKaskak | GPL-3.0-only | `patches/0003`, not changed |
+| Stremio [pull request 203](https://github.com/Stremio/stremio-linux-shell/pull/203), by assembledev | GPL-3.0-only | `patches/0004`, fitted around our HDR layer |
 | [mpv](https://github.com/mpv-player/mpv) | GPL-2.0-or-later, parts LGPL-2.1-or-later | The video player inside Stremio, changed by that patch |
 
 ## Learned from, no code copied

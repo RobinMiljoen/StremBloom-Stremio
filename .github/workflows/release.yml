@@ -51,13 +51,43 @@ jobs:
           scripts/bundle.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: download
+          name: build
           path: build/StremGlow-*.flatpak
           if-no-files-found: error
           retention-days: 7
 
-  try:
+  # Only this job has the key. It runs nothing that was downloaded for the build.
+  sign:
     needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - env:
+          KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq flatpak ostree
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --quiet --import <<< "$KEY"
+          scripts/site.sh "$(realpath StremGlow-*.flatpak)"
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: download
+          path: build/signed/StremGlow-*.flatpak
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/site
+          retention-days: 7
+
+  try:
+    needs: sign
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -100,3 +130,16 @@ jobs:
           awk -v v="## $VERSION" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
           printf '\n**Linux:** download the `.flatpak` file below. How to install it: [README](https://github.com/%s#install).\n' "$GITHUB_REPOSITORY" >> notes.md
           gh release create "v$VERSION" StremGlow-*.flatpak --target "$GITHUB_SHA" --title "StremGlow $VERSION" --notes-file notes.md
+
+  # The place StremGlow updates from: https://robinmiljoen.github.io/StremGlow
+  # Failed after the release was made? Run only this job again, on the page of this run.
+  updates:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

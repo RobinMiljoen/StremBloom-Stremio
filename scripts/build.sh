@@ -24,6 +24,7 @@ cp "$root/shaders/anime-glow.glsl" data/
 version=$(sed -n '/package.metadata.server/,$p' Cargo.toml | grep -m1 '^version' | cut -d'"' -f2)
 url=https://dl.strem.io/server/$version/desktop/server.js
 printf '%s %s\n' "$url" "$server_sum" > data/stremio-server.txt
+printf 's/@VERSION@/%s/;s/@DATE@/%s/\n' "$(cat "$root/VERSION")" "$(date -I)" > data/stremglow-version.sed
 
 flatpak run org.flatpak.Builder --user --install --force-clean --ccache --disable-rofiles-fuse \
     --state-dir="$root/build/flatpak-state" --repo="$root/build/repo" "$root/build/flatpak-app" "$manifest"

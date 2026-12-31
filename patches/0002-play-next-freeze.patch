@@ -1,0 +1,81 @@
+diff --git a/src/app/video/imp.rs b/src/app/video/imp.rs
+index 217cb6b..d5621bc 100644
+--- a/src/app/video/imp.rs
++++ b/src/app/video/imp.rs
+@@ -244,20 +244,21 @@ impl Video {
+         }
+     }
+ 
+-    fn unobserve_properties(&self) {
+-        if let Err(e) = self.mpv.borrow().unobserve_property(0) {
+-            error!("Failed to unobserve properties: {e}");
+-        }
+-    }
+-
+     pub fn send_command(&self, name: &str, args: &[&str]) {
+         if let Err(e) = self.mpv.borrow().command(name, args) {
+             error!("Failed to send command {name}: {e}");
+         }
+     }
+ 
+-    pub fn observe_property(&self, name: &str, format: Format) {
+-        if let Err(e) = self.mpv.borrow().observe_property(name, format, 0) {
++    pub fn observe_property(&self, name: &str, format: Format, id: u64) {
++        // EndFile for the previous stream can arrive after the next stream
++        // subscribes. Refresh only this property, preserving its initial event.
++        let mpv = self.mpv.borrow();
++        if let Err(e) = mpv.unobserve_property(id) {
++            error!("Failed to unobserve property {name}: {e}");
++            return;
++        }
++        if let Err(e) = mpv.observe_property(name, format, id) {
+             error!("Failed to observe property {name}: {e}");
+         }
+     }
+@@ -369,7 +370,6 @@ impl WidgetImpl for Video {
+                                         };
+ 
+                                         object.emit_by_name::<()>("playback-ended", &[&reason]);
+-                                        video.unobserve_properties();
+                                     }
+                                     _ => {}
+                                 });
+diff --git a/src/app/video/mod.rs b/src/app/video/mod.rs
+index ca5004d..6edff1c 100644
+--- a/src/app/video/mod.rs
++++ b/src/app/video/mod.rs
+@@ -86,20 +86,21 @@ impl Video {
+     }
+ 
+     pub fn observe_mpv_property(&self, name: String) {
+-        let widget = self.imp();
+-
+-        match name.as_str() {
+-            name if FLOAT_PROPERTIES.contains(&name) => {
+-                widget.observe_property(name, Format::Double);
++        let properties = [
++            (FLOAT_PROPERTIES, Format::Double),
++            (BOOL_PROPERTIES, Format::Flag),
++            (STRING_PROPERTIES, Format::String),
++        ];
++        let mut first_id = 1;
++        for (names, format) in properties {
++            if let Some(index) = names.iter().position(|&property| property == name) {
++                self.imp()
++                    .observe_property(&name, format, first_id + index as u64);
++                return;
+             }
+-            name if BOOL_PROPERTIES.contains(&name) => {
+-                widget.observe_property(name, Format::Flag);
+-            }
+-            name if STRING_PROPERTIES.contains(&name) => {
+-                widget.observe_property(name, Format::String);
+-            }
+-            _ => warn!("Failed to observe property {name}: Unsupported"),
+-        };
++            first_id += names.len() as u64;
++        }
++        warn!("Failed to observe property {name}: Unsupported");
+     }
+ 
+     pub fn set_mpv_property(&self, name: String, value: Value) {

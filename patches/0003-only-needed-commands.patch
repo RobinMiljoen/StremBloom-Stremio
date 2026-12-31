@@ -1,0 +1,138 @@
+diff --git a/src/app/imp.rs b/src/app/imp.rs
+index bc2ce4e..dac004c 100644
+--- a/src/app/imp.rs
++++ b/src/app/imp.rs
+@@ -79,7 +79,7 @@ impl ApplicationImpl for Application {
+ 
+         let webview = WebView::default();
+         webview.load_uri(&startup_url);
+-        webview.inject_script(PRELOAD_SCRIPT);
++        webview.inject_script(PRELOAD_SCRIPT, &startup_url);
+         webview.dev_mode(dev_mode);
+ 
+         let window = Window::new(&app);
+diff --git a/src/app/ipc/preload.js b/src/app/ipc/preload.js
+index fd19a5c..b5ef10e 100644
+--- a/src/app/ipc/preload.js
++++ b/src/app/ipc/preload.js
+@@ -8,7 +8,7 @@ const createIpc = () => {
+     };
+ 
+     const postMessage = (data) => {
+-        globalThis.webkit.messageHandlers.ipc.postMessage(data);
++        window.postMessage({ stremioNative: true, message: data }, location.origin);
+     };
+ 
+     const addEventListener = (name, listener) => {
+diff --git a/src/app/ipc/request.rs b/src/app/ipc/request.rs
+index 401cc1c..1a056b4 100644
+--- a/src/app/ipc/request.rs
++++ b/src/app/ipc/request.rs
+@@ -43,6 +43,31 @@ pub struct IpcMessageRequestDiscordSetActivity {
+     image: Option<String>,
+ }
+ 
++fn is_allowed_mpv_command(command: &[String]) -> bool {
++    match command {
++        [name] => name == "stop",
++        [name, _] if name == "loadfile" => true,
++        [name, id] if name == "sub-remove" => id.parse::<u64>().is_ok_and(|id| id > 0),
++        [name, _, mode, start] if name == "loadfile" && mode == "replace" => {
++            is_safe_start_option(start)
++        }
++        [name, _, mode, index, start]
++            if name == "loadfile" && mode == "replace" && index == "-1" =>
++        {
++            is_safe_start_option(start)
++        }
++        [name, _, flags, _, _] => name == "sub-add" && flags == "auto",
++        _ => false,
++    }
++}
++
++fn is_safe_start_option(option: &str) -> bool {
++    option
++        .strip_prefix("start=+")
++        .and_then(|start| start.parse::<f64>().ok())
++        .is_some_and(|start| start.is_finite() && start >= 0.0)
++}
++
+ impl TryFrom<IpcMessageRequest> for IpcEvent {
+     type Error = String;
+ 
+@@ -77,6 +102,10 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
+                             "mpv-command" => {
+                                 let data: Vec<String> = serde_json::from_value(data)
+                                     .map_err(|_| "Invalid mpv-command arguments")?;
++                                if !is_allowed_mpv_command(&data) {
++                                    return Err("Unsupported mpv-command".into());
++                                }
++
+                                 let name = data[0].clone();
+ 
+                                 let mut args = vec![];
+diff --git a/src/app/webview/mod.rs b/src/app/webview/mod.rs
+index adccb5c..5c722a4 100644
+--- a/src/app/webview/mod.rs
++++ b/src/app/webview/mod.rs
+@@ -14,6 +14,8 @@ use webkit::{
+     UserScriptInjectionTime, prelude::WebViewExt,
+ };
+ 
++const IPC_WORLD: &str = "stremio-ipc";
++
+ glib::wrapper! {
+     pub struct WebView(ObjectSubclass<imp::WebView>)
+         @extends gtk::Box, gtk::Widget,
+@@ -40,9 +42,33 @@ impl WebView {
+         widget.webview.load_uri(uri);
+     }
+ 
+-    pub fn inject_script(&self, script: &'static str) {
++    pub fn inject_script(&self, script: &'static str, trusted_uri: &str) {
+         let widget = self.imp();
+ 
++        let trusted_uri =
++            serde_json::to_string(trusted_uri).expect("Failed to serialize as JSON string");
++        let relay = format!(
++            r#"(() => {{
++    const trusted = new URL({trusted_uri});
++    const page = new URL(location.href);
++    trusted.hash = page.hash = '';
++    if (page.href !== trusted.href) return;
++    window.addEventListener('message', (event) => {{
++        if (event.source === window && event.data?.stremioNative === true) {{
++            window.webkit.messageHandlers.ipc.postMessage(event.data.message);
++        }}
++    }});
++}})();"#
++        );
++        let relay_script = UserScript::for_world(
++            &relay,
++            UserContentInjectedFrames::TopFrame,
++            UserScriptInjectionTime::Start,
++            IPC_WORLD,
++            &[],
++            &[],
++        );
++
+         let user_script = UserScript::new(
+             script,
+             UserContentInjectedFrames::TopFrame,
+@@ -52,6 +78,7 @@ impl WebView {
+         );
+ 
+         if let Some(user_content_manager) = widget.webview.user_content_manager() {
++            user_content_manager.add_script(&relay_script);
+             user_content_manager.add_script(&user_script);
+         }
+     }
+@@ -93,7 +120,7 @@ impl WebView {
+         let webview = self;
+ 
+         if let Some(user_content_manager) = widget.webview.user_content_manager() {
+-            user_content_manager.register_script_message_handler("ipc", None);
++            user_content_manager.register_script_message_handler("ipc", Some(IPC_WORLD));
+             user_content_manager.connect_script_message_received(
+                 Some("ipc"),
+                 clone!(

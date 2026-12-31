@@ -5,7 +5,7 @@
 <div id=w></div><div id=b>StremGlow test: buttons over the video</div>
 <script>
 const b=document.getElementById('b');
-const send=(...a)=>window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({type:6,args:a}));
+const send=(...a)=>window.ipc.postMessage(JSON.stringify({type:6,args:a}));
 const say=t=>{b.textContent=t;fetch('/say?'+encodeURIComponent(t)).catch(()=>{})};
 const at=(s,f)=>setTimeout(()=>{try{f()}catch(e){say('ERROR '+e)}},s*1000);
 const clip=new URLSearchParams(location.search).get('clip')||'hdr';
@@ -13,6 +13,10 @@ at(1,()=>{say('load '+clip);send('mpv-set-prop',['hwdec','auto-copy']);send('mpv
 at(3,()=>send('mpv-set-prop',['pause',true]));
 at(6,()=>{say('fullscreen');send('win-set-visibility',{fullscreen:true})});
 at(9,()=>{say('back to window');send('win-set-visibility',{fullscreen:false})});
-at(11,()=>{say('second video');send('mpv-command',['loadfile',location.origin+'/'+(clip=='hdr'?'sdr':'hdr')+'.mkv']);send('mpv-set-prop',['pause',false])});
-at(14,()=>{say('quit');window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({type:6,args:['quit']}))});
+let ticks=0;window.qt.webChannelTransport.onmessage=(m=>{if(JSON.stringify(m.data).includes('time-pos'))ticks++});
+at(0.5,()=>send('mpv-observe-prop','time-pos'));
+// The way Stremio's player starts a next episode: ask for the time again, then load. The time has to keep coming.
+at(13.5,()=>say(ticks>5?'time goes on':'TIME STOPPED'));
+at(11,()=>{say('second video');ticks=0;send('mpv-observe-prop','time-pos');send('mpv-command',['loadfile',location.origin+'/'+(clip=='hdr'?'sdr':'hdr')+'.mkv']);send('mpv-set-prop',['pause',false])});
+at(14,()=>{say('quit');window.ipc.postMessage(JSON.stringify({type:6,args:['quit']}))});
 </script>

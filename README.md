@@ -19,18 +19,17 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 - About 2 GB of free space, less if you already have other Flatpak apps.
 
 ## Install
-1. Download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremGlow/releases/latest).
-2. Open a terminal in the folder with that file:
+1. Open a terminal and type:
    ```bash
-   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-   flatpak install --user ./StremGlow-*.flatpak
+   flatpak install --user https://robinmiljoen.github.io/StremGlow/StremGlow.flatpakref
    ```
+2. Or download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremGlow/releases/latest) and type `flatpak install --user ./StremGlow-*.flatpak` in the folder with that file.
 3. Close your normal Stremio, also in the tray, and start **StremGlow** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
 4. Log in. Your add-ons come with your account.
 5. For the glow: open the menu at the top right and switch on **Glow for normal video**, or press **Ctrl+G**.
 6. To see the difference: **Compare** in the same menu, or **Ctrl+Shift+G**, also in full screen. Left is the normal picture, right the glow.
 
-**Update:** it does not update by itself. Download the new file and do step 2 again. Your login and settings stay.
+**Update:** when there is a new version, a blue button **Update StremGlow** appears in the title bar. Discover and `flatpak update` can do it too. Your login and settings stay. Do you have 0.1.0 or 0.2.0? Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install it again, those could not update yet.
 
 ## The options
 In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.
@@ -69,16 +68,21 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `stremio-version.txt` | The Stremio version we build on |
 | `scripts/get-stremio.sh` | Downloads that version and puts our changes on it |
 | `scripts/build.sh` | Builds it and installs it as `io.github.robinmiljoen.StremGlow` |
-| `scripts/bundle.sh` | Makes the file people can download |
+| `scripts/bundle.sh` | Puts the build in one file |
+| `scripts/site.sh` | Signs it, and makes the page where updates come from |
+| `stremglow.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | Our changes to Stremio and its mpv |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
+| `tests/player.sh` | Plays a clip in Stremio's own page and player |
+| `tests/update.sh` | Does a real update with the button |
 | `tests/keys.sh` | Really presses Ctrl+G and Ctrl+Shift+G |
 | `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
-| `.github/workflows/release.yml` | Builds, tests and makes the release |
+| `.github/workflows/release.yml` | Builds, signs, tests and makes the release and the update |
+| `.github/workflows/new-stremio.yml` | Looks every Monday for a new Stremio and opens an issue |
 | `VERSION`, `CHANGELOG.md` | The number of StremGlow itself, and what is new |
 | `docs/PLAN.md` | What was done, measured and is still open |
 
@@ -95,7 +99,7 @@ scripts/build.sh
 This installs it as well.
 
 ## Make a release
-Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and push to `main`. GitHub builds the file, installs it on a clean PC and starts it. Only if that works, it appears under Releases.
+Put a new number in `VERSION` and a part with that number in `CHANGELOG.md`, and push to `main`. GitHub builds the file, installs it on a clean PC and starts it. Only if that works, it appears under Releases and as an update.
 
 ## When Stremio gets an update
 1. Put the new version, its commit and the sha256 of its `server.js` in `stremio-version.txt`.

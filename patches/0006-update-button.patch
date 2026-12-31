@@ -93,7 +93,7 @@ index 95cb51b..e9a9513 100644
 +}
 diff --git a/src/app/update.rs b/src/app/update.rs
 new file mode 100644
-index 0000000..eca93cc
+index 0000000..1b30b96
 --- /dev/null
 +++ b/src/app/update.rs
 @@ -0,0 +1,155 @@
@@ -244,8 +244,8 @@ index 0000000..eca93cc
 +}
 +
 +fn show_done(button: &gtk::Button) {
-+    button.set_label("Updated: restart StremGlow");
-+    button.set_tooltip_text(Some("Click to close it, also from the tray. Then open it again"));
++    button.set_label("Close to update");
++    button.set_tooltip_text(Some("The new version is ready. Click to close StremGlow, then open it again"));
 +    button.set_sensitive(true);
 +    button.set_visible(true);
 +    button.connect_clicked(|button| {

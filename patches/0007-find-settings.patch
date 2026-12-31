@@ -1,0 +1,275 @@
+diff --git a/flatpak/com.stremio.Stremio.Devel.json b/flatpak/com.stremio.Stremio.Devel.json
+index 6afa639..bfbca92 100644
+--- a/flatpak/com.stremio.Stremio.Devel.json
++++ b/flatpak/com.stremio.Stremio.Devel.json
+@@ -64,6 +64,7 @@
+                 "install -Dm755 target/debug/stremio-linux-shell /app/libexec/stremio/stremio",
+                 "install -Dm644 data/stremio-server.txt -t /app/share/stremio/",
+                 "install -Dm644 data/stremglow-version.txt -t /app/share/stremio/",
++                "install -Dm644 data/stremglow-changelog.md -t /app/share/stremio/",
+                 "install -Dm644 data/anime-glow.glsl -t /app/share/stremio/",
+                 "install -Dm755 data/stremio.sh /app/bin/stremio",
+                 "mkdir -p /app/etc/fonts",
+diff --git a/src/app/dialogs/mod.rs b/src/app/dialogs/mod.rs
+index 6624f96..5b49f00 100644
+--- a/src/app/dialogs/mod.rs
++++ b/src/app/dialogs/mod.rs
+@@ -1,2 +1,3 @@
+ pub mod about;
++pub mod news;
+ pub mod preferences;
+diff --git a/src/app/dialogs/news/mod.rs b/src/app/dialogs/news/mod.rs
+new file mode 100644
+index 0000000..30ae0d3
+--- /dev/null
++++ b/src/app/dialogs/news/mod.rs
+@@ -0,0 +1,69 @@
++//! "What's new": what every StremGlow version changed, read from our CHANGELOG.md.
++
++use adw::prelude::*;
++use gtk::glib::{self, object::IsA};
++use tracing::error;
++
++const CHANGELOG: &str = "/app/share/stremio/stremglow-changelog.md";
++
++pub struct NewsDialog {
++    dialog: adw::PreferencesDialog,
++}
++
++impl NewsDialog {
++    pub fn new() -> Self {
++        let changelog = std::fs::read_to_string(CHANGELOG).unwrap_or_else(|e| {
++            error!("Failed to read {CHANGELOG}: {e}");
++            "## Could not read the list\n".to_string()
++        });
++
++        let page = adw::PreferencesPage::new();
++        // Before the first version is only an explanation for whoever makes a release.
++        for version in changelog.split("\n## ").skip(1) {
++            page.add(&version_group(version));
++        }
++
++        let dialog = adw::PreferencesDialog::builder()
++            .title("What's new in StremGlow")
++            .build();
++        dialog.add(&page);
++
++        Self { dialog }
++    }
++
++    pub fn show(&self, parent: &impl IsA<gtk::Widget>) {
++        self.dialog.present(Some(parent));
++    }
++}
++
++/// The number, then maybe a sentence, then a line with "- " for every change.
++fn version_group(text: &str) -> adw::PreferencesGroup {
++    let mut lines = text.lines().filter(|line| !line.trim().is_empty());
++    let group = adw::PreferencesGroup::builder()
++        .title(to_markup(lines.next().unwrap_or_default()))
++        .build();
++
++    for line in lines {
++        match line.strip_prefix("- ") {
++            Some(change) => {
++                let row = adw::ActionRow::builder().title(to_markup(change)).build();
++                group.add(&row);
++            }
++            None => group.set_description(Some(&to_markup(line))),
++        }
++    }
++
++    group
++}
++
++/// Makes **this** bold, and leaves out the ` around commands.
++fn to_markup(text: &str) -> String {
++    glib::markup_escape_text(&text.replace('`', ""))
++        .split("**")
++        .enumerate()
++        .map(|(i, part)| match i % 2 {
++            0 => part.to_string(),
++            _ => format!("<b>{part}</b>"),
++        })
++        .collect()
++}
+diff --git a/src/app/imp.rs b/src/app/imp.rs
+index 4fb852a..f044811 100644
+--- a/src/app/imp.rs
++++ b/src/app/imp.rs
+@@ -21,7 +21,11 @@ use crate::{
+     spawn_local, utils,
+ };
+ 
+-const PRELOAD_SCRIPT: &str = include_str!("ipc/preload.js");
++const PRELOAD_SCRIPT: &str = concat!(
++    include_str!("ipc/preload.js"),
++    "\n",
++    include_str!("ipc/settings.js")
++);
+ 
+ #[derive(Properties, Default)]
+ #[properties(wrapper_type = super::Application)]
+@@ -196,6 +200,9 @@ impl ApplicationImpl for Application {
+                         IpcEvent::Quit => {
+                             app.quit();
+                         }
++                        IpcEvent::ShowPreferences => {
++                            app.activate_action("show-preferences", None);
++                        }
+                         IpcEvent::Discord(event) => match event {
+                             IpcEventDiscord::Connect => {
+                                 let connected = discord.connect();
+diff --git a/src/app/ipc/event.rs b/src/app/ipc/event.rs
+index 8931dcb..df15036 100644
+--- a/src/app/ipc/event.rs
++++ b/src/app/ipc/event.rs
+@@ -26,6 +26,7 @@ pub enum IpcEvent {
+     Init,
+     Ready,
+     Quit,
++    ShowPreferences,
+     Fullscreen(bool),
+     InterfaceScale(u16),
+     Visibility(bool),
+diff --git a/src/app/ipc/request.rs b/src/app/ipc/request.rs
+index 1a056b4..38da193 100644
+--- a/src/app/ipc/request.rs
++++ b/src/app/ipc/request.rs
+@@ -176,6 +176,7 @@ impl TryFrom<IpcMessageRequest> for IpcEvent {
+                         None => match name {
+                             "app-ready" => Ok(IpcEvent::Ready),
+                             "quit" => Ok(IpcEvent::Quit),
++                            "stremglow-settings" => Ok(IpcEvent::ShowPreferences),
+                             method => Err(format!("Invalid method: {method}")),
+                         },
+                     }
+diff --git a/src/app/ipc/settings.js b/src/app/ipc/settings.js
+new file mode 100644
+index 0000000..428d40e
+--- /dev/null
++++ b/src/app/ipc/settings.js
+@@ -0,0 +1,51 @@
++// Puts "StremGlow: HDR and glow" at the top of the menu in Stremio's own settings. It opens our Preferences.
++// If Stremio changes that menu so that we can't find it, nothing is added. Our Preferences are always in the title bar.
++(() => {
++    const ID = 'stremglow-settings';
++
++    const open = () => {
++        window.ipc.postMessage(JSON.stringify({ type: 6, args: [ID] }));
++    };
++
++    const add = () => {
++        if (!location.hash.startsWith('#/settings') || document.getElementById(ID)) return;
++
++        // Copies of Stremio's own group and item, so that ours looks the same in every theme.
++        const item = document.querySelector('nav a[href^="#/settings/"]:not([aria-current])');
++        const firstGroup = document.querySelector('nav a[href^="#/settings/"]')?.parentElement;
++        const label = firstGroup?.firstElementChild;
++        if (!item?.lastElementChild || !label || label.contains(item)) return;
++
++        const ourGroup = firstGroup.cloneNode(false);
++        ourGroup.id = ID;
++        const ourLabel = label.cloneNode(false);
++        ourLabel.textContent = 'StremGlow';
++
++        const ourItem = item.cloneNode(true);
++        ourItem.removeAttribute('href');
++        ourItem.setAttribute('role', 'button');
++        ourItem.title = 'HDR and glow';
++        ourItem.lastElementChild.textContent = 'HDR and glow';
++        ourItem.querySelector('svg')?.setAttribute('viewBox', '0 0 512 512');
++        ourItem.querySelector('svg')?.replaceChildren(star());
++        ourItem.addEventListener('click', open);
++        ourItem.addEventListener('keydown', (event) => {
++            if (event.key === 'Enter') open();
++        });
++
++        ourGroup.append(ourLabel, ourItem);
++        firstGroup.before(ourGroup);
++    };
++
++    const star = () => {
++        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
++        path.setAttribute('d', 'M256 48 306 206 464 256 306 306 256 464 206 306 48 256 206 206Z');
++        path.setAttribute('fill', 'currentColor');
++        return path;
++    };
++
++    document.addEventListener('DOMContentLoaded', () => {
++        new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
++        add();
++    });
++})();
+diff --git a/src/app/mod.rs b/src/app/mod.rs
+index 2309381..f65e96e 100644
+--- a/src/app/mod.rs
++++ b/src/app/mod.rs
+@@ -11,6 +11,7 @@ mod video;
+ mod webview;
+ mod window;
+ 
++use adw::prelude::AdwApplicationWindowExt;
+ use gtk::{
+     CssProvider,
+     gdk::Display,
+@@ -22,7 +23,7 @@ use itertools::Itertools;
+ 
+ use crate::app::{
+     config::{APP_ID, APP_NAME, STYLE},
+-    dialogs::{about::AboutDialog, preferences::PreferencesDialog},
++    dialogs::{about::AboutDialog, news::NewsDialog, preferences::PreferencesDialog},
+ };
+ 
+ glib::wrapper! {
+@@ -62,7 +63,11 @@ impl Application {
+ 
+         let show_preferences_action = ActionEntry::builder("show-preferences")
+             .activate(|app: &Self, _, _| {
+-                if let Some(window) = app.active_window() {
++                // Stremio's page can ask for this too: never more than one on top of each other.
++                if let Some(window) = app.active_window()
++                    && let Some(adw_window) = window.downcast_ref::<adw::ApplicationWindow>()
++                    && adw_window.visible_dialog().is_none()
++                {
+                     let dialog = PreferencesDialog::new();
+                     dialog.show(&window);
+                 }
+@@ -78,7 +83,21 @@ impl Application {
+             })
+             .build();
+ 
+-        self.add_action_entries([quit_action, show_preferences_action, show_about_action]);
++        let show_news_action = ActionEntry::builder("show-news")
++            .activate(|app: &Self, _, _| {
++                if let Some(window) = app.active_window() {
++                    let dialog = NewsDialog::new();
++                    dialog.show(&window);
++                }
++            })
++            .build();
++
++        self.add_action_entries([
++            quit_action,
++            show_preferences_action,
++            show_about_action,
++            show_news_action,
++        ]);
+ 
+         // Comparing is for a moment, never left on from last time.
+         let settings = Settings::new(APP_ID);
+diff --git a/src/app/window/window.ui b/src/app/window/window.ui
+index 4866a65..e767ffc 100644
+--- a/src/app/window/window.ui
++++ b/src/app/window/window.ui
+@@ -16,6 +16,10 @@
+                 <attribute name="label" translatable="yes">_Preferences</attribute>
+                 <attribute name="action">app.show-preferences</attribute>
+             </item>
++            <item>
++                <attribute name="label" translatable="yes">_What's new in StremGlow</attribute>
++                <attribute name="action">app.show-news</attribute>
++            </item>
+             <item>
+                 <attribute name="label" translatable="yes">_About Stremio</attribute>
+                 <attribute name="action">app.show-about</attribute>

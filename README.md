@@ -26,13 +26,13 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 2. Or download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremGlow/releases/latest) and type `flatpak install --user ./StremGlow-*.flatpak` in the folder with that file.
 3. Close your normal Stremio, also in the tray, and start **StremGlow** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.
 4. Log in. Your add-ons come with your account.
-5. For the glow: open the menu at the top right and switch on **Glow for normal video**, or press **Ctrl+G**.
+5. For the glow: click the gear, then **HDR and glow** under StremGlow, and switch on **Glow for normal video**. Or press **Ctrl+G**. Everything is also in the menu with the three lines, in the title bar.
 6. To see the difference: **Compare** in the same menu, or **Ctrl+Shift+G**, also in full screen. Left is the normal picture, right the glow.
 
 **Update:** when there is a new version, a blue button **Update StremGlow** appears in the title bar when you open StremGlow. Nothing installs without your click. To know this, StremGlow reads one small file with the newest version number from our page on GitHub each time it opens. It sends nothing about you, but GitHub sees your internet address, like with any website. Discover and `flatpak update` can do it too. Your login and settings stay. Do you have 0.1.0 or 0.2.0? Remove it once without `--delete-data` (`flatpak uninstall --user io.github.robinmiljoen.StremGlow`) and install it again, those could not update yet.
 
 ## The options
-In Preferences, under "Picture (StremGlow)". They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.
+Click the gear, then **HDR and glow**. Or the three lines in the title bar, then Preferences. They change while you watch, except HDR. The glow (Ctrl+G) and Compare (Ctrl+Shift+G) are in the menu too.
 
 | Option | Standard | What it does |
 |---|---|---|
@@ -72,13 +72,14 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `scripts/site.sh` | Signs it, and makes the page where updates come from |
 | `stremglow.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new |
 | `shaders/anime-glow.glsl` | The glow |
 | `mpv/glow.conf` | The glow for mpv itself |
 | `scripts/test-*.py` | Measure the glow: brightness, colours, static, soft detail. They open no window |
 | `tests/hdr-layer.sh`, `tests/options.sh` | Try the built app on an invisible KDE screen |
 | `tests/player.sh` | Plays a clip in Stremio's own page and player |
 | `tests/update.sh` | Does a real update with the button |
+| `tests/settings.sh` | Clicks our item in Stremio's settings and opens What's new |
 | `tests/keys.sh` | Really presses Ctrl+G and Ctrl+Shift+G |
 | `tests/smoke.sh` | Does a fresh install start? GitHub runs it before every release |
 | `.github/workflows/release.yml` | Builds, signs, tests and makes the release and the update |

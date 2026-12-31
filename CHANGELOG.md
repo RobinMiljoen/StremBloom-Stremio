@@ -2,6 +2,11 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.3.4
+- **The settings are easier to find:** "StremGlow: HDR and glow" is in Stremio's own settings menu now, behind the gear. The three lines in the title bar still work too.
+- **What's new** in the menu with the three lines shows what every version changed.
+- After an update the button says **Close to update**, because that is what it does.
+
 ## 0.3.3
 - Nothing new in the app, only made to try the faster Update button for real.
 

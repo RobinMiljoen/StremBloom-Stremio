@@ -31,6 +31,6 @@ for _ in {1..28}; do case "$(get PlaybackStatus)" in *Playing*) echo playing; br
 sleep 1; a=$(get Position); sleep 2; b=$(get Position); echo "time: $a, later $b"; get Metadata | grep -o "mpris:length[^,}]*" || echo "NO LENGTH"
 [ -z "$SHOT" ] || spectacle -b -n -f -o "$SHOT"
 I
-FLATPAK_USER_DIR=$HOME/.local/share/flatpak XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
+FLATPAK_USER_DIR=${FLATPAK_USER_DIR:-$HOME/.local/share/flatpak} XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
     timeout -k 2 45 dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgp --exit-with-session "bash $T/in.sh" 2> /dev/null || true
 sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Unsupported|Invalid|TypeError' | sort | uniq -c | head -8 || true

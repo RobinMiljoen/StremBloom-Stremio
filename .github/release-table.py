@@ -96,9 +96,11 @@ def table(repository, tag, files):
         times = f"https://img.shields.io/github/downloads/{repository}/{tag}/{name}?style=flat-square&label=&displayAssetName=false"
         colour = "orange" if found else "brightgreen"
         result = f"https://img.shields.io/badge/{found}%2F{looked}-{colour}?style=flat-square"
-        lines.append(f"| [{name}]({download}) | ![Times downloaded]({times}) "
+        what = " (the install command)" if name.endswith(".flatpakref") else ""
+        lines.append(f"| [{name}]({download}){what} | ![Times downloaded]({times}) "
                      f"| [![{found} of {looked} scanners found something]({result})](https://www.virustotal.com/gui/file/{sha256}) |")
-    lines += ["", "VirusTotal: how many virus scanners found something, of how many that looked. Click it for the whole result.", END]
+    total = f"https://img.shields.io/github/downloads/{repository}/total?style=flat-square&label="
+    lines += ["", f"All versions together: ![Times downloaded, all versions]({total})", "", "VirusTotal: how many virus scanners found something, of how many that looked. Click it for the whole result.", END]
     return "\n".join(lines)
 
 

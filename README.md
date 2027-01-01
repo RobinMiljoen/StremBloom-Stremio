@@ -36,7 +36,7 @@ The rest of this page is about Linux, except the options: those are the same.
 ## Install
 1. Open a terminal and type:
    ```bash
-   flatpak install --user https://robinmiljoen.github.io/StremBloom-Stremio/StremBloom.flatpakref
+   flatpak install --user https://github.com/RobinMiljoen/StremBloom-Stremio/releases/latest/download/StremBloom.flatpakref
    ```
 2. Or download the `.flatpak` file from the [newest release](https://github.com/RobinMiljoen/StremBloom-Stremio/releases/latest) and type `flatpak install --user ./StremBloom-*.flatpak` in the folder with that file.
 3. Close your normal Stremio, also in the tray, and start **StremBloom** from the app menu. The first start needs internet: it downloads the part that loads videos (7 MB) from Stremio itself, and checks that it is the right file.

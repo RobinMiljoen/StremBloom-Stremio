@@ -84,6 +84,10 @@ r, s = run("v1.0", body=first + "Typed below.\n")
 check("by hand it makes the table again, once, and keeps the text below it", s["release"]["body"] == first + "Typed below.\n" and s["edits"] == 1, r)
 r, s = run(typed="Typed during the scan.\n")
 check("text that was typed during the scan stays", "Typed during the scan." in s["release"]["body"] and s["edits"] == 1, r)
+r, s = run(names=("App-Setup.exe", "App.flatpakref"))
+body = s["release"]["body"]
+check("the file of the install command says what it is, and there is one total of all versions", "App.flatpakref) (the install command) |" in body
+      and body.count("(the install command)") == 1 and "github/downloads/me/app/total?" in body, r)
 r, s = run(names=("App-Setup.exe", "Kinomate-Setup.exe"))
 check("no Kinomate copies in the table", "Kinomate" not in s["release"]["body"] and s["edits"] == 1, r)
 for what, change in {

@@ -29,8 +29,8 @@ if Path(sys.argv[0]).name == "gh":
 assert sys.stdin.read() == "x-apikey: pretend-key\n" and "pretend-key" not in " ".join(a)
 url = a[-1]; state["asked"].append(url); status = 200; data = {}
 if state["broken"]: status = state["broken"]
-elif url.endswith("/upload_url"): data = "https://www.virustotal.com/_ah/upload/x"
-elif "/_ah/" in url: assert a[-2].startswith("file=@"); data = {"id": "abc=="}; state["uploaded"] = True
+elif url.endswith("/upload_url"): data = state["address"]
+elif "/_ah/" in url: assert url.startswith("https://"); a[-2].startswith("file=@"); data = {"id": "abc=="}; state["uploaded"] = True
 elif "/analyses/" in url: state["polls"] += 1; data = {"attributes": {"status": "completed" if state["polls"] > 2 else "queued"}}
 elif state["known"] or state["uploaded"]: data = {"attributes": {"last_analysis_stats": dict(state["stats"])}}
 else: status = 404
@@ -46,6 +46,7 @@ def run(*arguments, body=OLD, names=("App-Setup.exe",), key="pretend-key", **cha
             (home / name).chmod(0o755)
         state = {"release": {"id": 1, "tag_name": "v1.0", "body": body, "assets": [{"name": n, "digest": "sha256:" + SHA} for n in names]},
                  "data": DATA.decode(), "reads": 0, "edits": 0, "asked": [], "polls": 0, "typed": "", "uploaded": False, "known": True, "broken": 0,
+                 "address": "http://www.virustotal.com/_ah/upload/x",
                  "stats": {"malicious": 0, "suspicious": 0, "undetected": 62, "harmless": 0, "timeout": 3, "failure": 1, "type-unsupported": 9}}
         state.update(change)
         (home / "state.json").write_text(json.dumps(state), encoding="utf-8")
@@ -73,6 +74,8 @@ check("a known file: the old text stays, the table comes after it", r.returncode
       and f"https://www.virustotal.com/gui/file/{SHA}" in first and "releases/download/v1.0/App-Setup.exe)" in first and not s["uploaded"], r)
 r, s = run(known=False)
 check("a new file is uploaded, and it waits for the scan", r.returncode == 0 and s["uploaded"] and s["polls"] == 3 and "0%2F62" in s["release"]["body"], r)
+r, s = run(known=False, address="https://bigfiles.virustotal.com/_ah/upload/x")
+check("another address of VirusTotal is fine too", r.returncode == 0 and s["uploaded"], r)
 r, s = run(stats={"malicious": 2, "suspicious": 1, "undetected": 60, "harmless": 0})
 check("3 scanners found something: 3/63 in orange", "badge/3%2F63-orange" in s["release"]["body"], r)
 r, s = run(body=first)
@@ -86,7 +89,8 @@ check("no Kinomate copies in the table", "Kinomate" not in s["release"]["body"] 
 for what, change in {
         "VirusTotal is too busy": {"broken": 429}, "VirusTotal is down": {"broken": 503}, "a wrong key": {"broken": 401}, "no key": {"key": ""},
         "nobody scanned it": {"stats": {"malicious": 0, "suspicious": 0, "undetected": 0, "harmless": 0}},
-        "the download is a different file": {"known": False, "data": "other"}, "an odd file name": {"names": ("a|b](x).exe",)},
+        "the download is a different file": {"known": False, "data": "other"}, "an upload address of someone else": {"known": False, "address": "https://virustotal.com.example.org/_ah/upload/x"},
+        "an odd file name": {"names": ("a|b](x).exe",)},
         "no files": {"names": ()}, "half a table": {"body": OLD + "<!-- download table -->"}}.items():
     r, s = run("v1.0", **change)
     check(f"{what}: it fails and the release is not changed", r.returncode == 1 and s["edits"] == 0 and "pretend-key" not in r.stdout + r.stderr, r)

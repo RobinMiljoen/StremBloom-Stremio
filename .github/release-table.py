@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 API = "https://www.virustotal.com/api/v3"
 START, END = "<!-- download table -->", "<!-- end of download table -->"
@@ -57,9 +57,10 @@ def upload(tag, name, sha256):
             if hashlib.file_digest(data, "sha256").hexdigest() != sha256:
                 sys.exit(f"{name} is not the file GitHub says it is")
         address = virustotal(f"{API}/files/upload_url")  # Also good for files above 32 MB
-        if not isinstance(address, str) or not address.startswith("https://www.virustotal.com/"):
-            sys.exit("VirusTotal gave an odd address to upload to")
-        return virustotal(address, "-F", f"file=@{file}")["id"]
+        address = urlsplit(address)._replace(scheme="https")  # It can come as http, and our key goes along
+        if not (address.hostname or "").endswith(".virustotal.com"):
+            sys.exit(f"VirusTotal wants the file at another site: {address.hostname}")
+        return virustotal(address.geturl(), "-F", f"file=@{file}")["id"]
 
 
 def scan(tag, name, sha256):

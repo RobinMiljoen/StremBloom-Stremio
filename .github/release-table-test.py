@@ -20,11 +20,13 @@ home = Path(os.environ["PRETEND"]); state = json.loads((home / "state.json").rea
 def save(): (home / "state.json").write_text(json.dumps(state))
 if Path(sys.argv[0]).name == "gh":
     if a[0] == "api":
+        every = [state["release"], *state["older"]]
+        if "?" in a[1]: print(json.dumps(every)); sys.exit()
         state["reads"] += 1
         if state["reads"] == 2: state["release"]["body"] += state["typed"]
-        save(); print(json.dumps(state["release"]))
+        save(); print(json.dumps(next((one for one in every if a[1].endswith("/" + str(one["id"]))), state["release"])))
     elif a[1] == "download": Path(a[a.index("-D") + 1], a[a.index("-p") + 1]).write_bytes(state["data"].encode())
-    elif a[1] == "edit": state["release"]["body"] = Path(a[a.index("--notes-file") + 1]).read_text(); state["edits"] += 1; save()
+    elif a[1] == "edit": next(one for one in [state["release"], *state["older"]] if one["tag_name"] == a[2])["body"] = Path(a[a.index("--notes-file") + 1]).read_text(); state["edits"] += 1; state["edited"].append(a[2]); save()
     sys.exit()
 assert sys.stdin.read() == "x-apikey: pretend-key\n" and "pretend-key" not in " ".join(a)
 url = a[-1]; state["asked"].append(url); status = 200; data = {}
@@ -45,7 +47,7 @@ def run(*arguments, body=OLD, names=("App-Setup.exe",), key="pretend-key", **cha
             (home / name).write_text(PRETEND, encoding="utf-8")
             (home / name).chmod(0o755)
         state = {"release": {"id": 1, "tag_name": "v1.0", "body": body, "assets": [{"name": n, "digest": "sha256:" + SHA} for n in names]},
-                 "data": DATA.decode(), "reads": 0, "edits": 0, "asked": [], "polls": 0, "typed": "", "uploaded": False, "known": True, "broken": 0,
+                 "data": DATA.decode(), "older": [], "edited": [], "reads": 0, "edits": 0, "asked": [], "polls": 0, "typed": "", "uploaded": False, "known": True, "broken": 0,
                  "address": "http://www.virustotal.com/_ah/upload/x",
                  "stats": {"malicious": 0, "suspicious": 0, "undetected": 62, "harmless": 0, "timeout": 3, "failure": 1, "type-unsupported": 9}}
         state.update(change)
@@ -89,7 +91,13 @@ body = s["release"]["body"]
 check("the file of the install command says what it is, and there is one total of all versions", "App.flatpakref) (the install command) |" in body
       and body.count("(the install command)") == 1 and "github/downloads/me/app/total?" in body, r)
 r, s = run(names=("App-Setup.exe", "Kinomate-Setup.exe"))
-check("no Kinomate copies in the table", "Kinomate" not in s["release"]["body"] and s["edits"] == 1, r)
+check("a Kinomate file that is a copy is left out", "Kinomate" not in s["release"]["body"] and s["edits"] == 1, r)
+r, s = run("v1.0", names=("Kinomate-Setup.exe", "Kinomate-Linux.AppImage"))
+check("an old release with only Kinomate files gets them all", s["release"]["body"].count("| [Kinomate-") == 2, r)
+r, s = run("all", older=[{"id": 2, "tag_name": "v0.9", "body": first, "assets": [{"name": "Old.exe", "digest": "sha256:" + SHA}]},
+                         {"id": 3, "tag_name": "v0.8", "body": None, "assets": [{"name": "Older.exe", "digest": "sha256:" + SHA}]}])
+check("all: every release without a table gets one, the others are left alone", r.returncode == 0 and s["edited"] == ["v1.0", "v0.8"]
+      and "v0.8/Older.exe" in s["older"][1]["body"] and s["older"][0]["body"] == first and "v1.0/App-Setup.exe" in s["release"]["body"], r)
 for what, change in {
         "VirusTotal is too busy": {"broken": 429}, "VirusTotal is down": {"broken": 503}, "a wrong key": {"broken": 401}, "no key": {"key": ""},
         "nobody scanned it": {"stats": {"malicious": 0, "suspicious": 0, "undetected": 0, "harmless": 0}},

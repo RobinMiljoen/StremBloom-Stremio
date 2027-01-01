@@ -3,6 +3,7 @@
 
     .github/release-table.py            the newest release, only if it has no table yet
     .github/release-table.py v1.2.3     this release. Makes the table again, with the newest scan results
+    .github/release-table.py all        every release that has no table yet. Stopped halfway? Run it again, it goes on
 
 Needs curl, gh (logged in), GITHUB_REPOSITORY (owner/name) and VT_API_KEY, a free key of virustotal.com.
 Goes something wrong? Then it stops and the release stays as it was. Test: .github/release-table-test.py
@@ -20,7 +21,6 @@ from urllib.parse import quote, urlsplit
 
 API = "https://www.virustotal.com/api/v3"
 START, END = "<!-- download table -->", "<!-- end of download table -->"
-SKIP = ("Kinomate-",)  # SyncBloom's copies under its old name
 PAUSE = 16  # A free key may ask 4 times a minute
 WAIT = 30 * 60  # A scan takes a few minutes, sometimes much longer
 
@@ -116,18 +116,27 @@ def with_table(text, new):
 
 def main():
     repository, tag = os.environ["GITHUB_REPOSITORY"], " ".join(sys.argv[1:]).strip()
+    if tag == "all":
+        for release in json.loads(gh("api", f"repos/{repository}/releases?per_page=100")):
+            if START not in (release["body"] or ""):
+                add_table(repository, release)
+        return
     release = json.loads(gh("api", f"repos/{repository}/releases/" + (f"tags/{quote(tag, safe='')}" if tag else "latest")))
     if not tag and START in (release["body"] or ""):
         print(f"{release['tag_name']} has its table already")
         return
+    add_table(repository, release)
+
+
+def add_table(repository, release):
     if not os.environ.get("VT_API_KEY"):
         sys.exit("There is no key. Add the secret VT_API_KEY to this project on GitHub.")
     tag = release["tag_name"]
     files = []
     for asset in release["assets"]:
         name, digest = asset["name"], asset["digest"] or ""
-        if name.startswith(SKIP):
-            continue
+        if name.startswith("Kinomate-") and any(other["digest"] == digest and not other["name"].startswith("Kinomate-") for other in release["assets"]):
+            continue  # SyncBloom's copies under its old name
         if not re.fullmatch(r"[\w.+-]+", name, re.ASCII) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
             sys.exit(f"Odd file in the release: {name!r} {digest!r}")
         files.append((name, digest[7:], *scan(tag, name, digest[7:])))

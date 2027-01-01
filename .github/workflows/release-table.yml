@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag of the release. Empty is the newest, if it has no table yet
+        description: Tag of the release, or all for every release without a table. Empty is the newest, if it has no table yet
         default: ''
 permissions:
   contents: read

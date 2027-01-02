@@ -60,7 +60,7 @@ python3 "$T/x.py" ${SOURCE:-900 380} 3; sleep 2; shot 2-menu
 python3 "$T/x.py" ${ITEM:-900 525} 1
 for _ in {1..20}; do [ -s "$T/asked" ] && break; sleep 0.5; done
 sleep 14; shot 3-start; python3 "$T/x.py" ${JOIN:-165 168} 1
-sleep 4; python3 "$T/x.py" ${PLAY:-124 215} 1  # SyncBloom asks first
+# It plays without a question: SyncBloom asks StremBloom over the socket if this link was clicked there
 for _ in {1..30}; do grep -q '"tester": {.*"file": {"name"' "$T/friend.log" && break; sleep 1; done
 sleep 2; python3 "$T/x.py" ${VIDEO:-530 450} 0
 # SyncBloom tells by itself that the film started, after 5 seconds of playing
@@ -85,7 +85,16 @@ s = socket.socket(socket.AF_UNIX); s.settimeout(40); s.connect(f"{os.environ['XD
 s.sendall(json.dumps(dict(id="test", type=kind, meta=meta, video=video, link=link, time=5400000, duration=5700000, played=5400000, finished=True)).encode() + b"\n")
 print(kind, meta, video, s.recv(20).decode().strip())
 W
-shot 5-watched; sleep 1
+shot 5-watched
+# Yes is said once for a click, and never for another link
+python3 - > "$T/again" 2>&1 <<'W'
+import json, os, socket, urllib.parse
+link = urllib.parse.parse_qs(urllib.parse.urlsplit(open(os.environ["T"] + "/asked").readline().strip()).query)["link"][0]
+for question in (link, link + "&x=1", "http://127.0.0.1:11470/" + "a" * 40 + "/0", ""):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(f"{os.environ['XDG_RUNTIME_DIR']}/app/{os.environ['ID']}/watched")
+    s.sendall(json.dumps({"opened": question}).encode() + b"\n"); print(s.recv(20).decode().strip(), end=" ")
+W
+sleep 1
 I
 XDG_RUNTIME_DIR=$run XDG_CONFIG_HOME=$T/c XDG_CACHE_HOME=$T/k XDG_DATA_HOME=$T/d KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 \
     timeout -k 2 110 pasta --config-net -t none -u none -T none -U none -q -- dbus-run-session kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket sgo --exit-with-session "bash $T/in.sh" 2> "$T/screen.log" || true
@@ -93,6 +102,7 @@ sed 's/\x1b\[[0-9;]*m//g' "$T/app.log" | grep -iE 'panicked|Invalid|Failed|Refus
 if [ "$(grep -cE '^'"$WORD"'://play\?link=http%3A%2F%2F127\.0\.0\.1%3A11470%2F[0-9a-f]{40}%2F[0-9]+' "$T/asked")" = 1 ]; then echo "ok    Linux started SyncBloom with the link"; else echo "WRONG no link"; cat "$T/asked"; exit 1; fi
 link=$(grep -oE '[0-9a-f]{40}%2F[0-9]+' "$T/asked" | head -1 | sed 's/%2F/\//')
 if grep '"tester": {.*"file": {' "$T/friend.log" | grep -q "11470/$link"; then echo "ok    a friend in the room sees that SyncBloom opened it"; else echo "WRONG SyncBloom did not open it"; for f in friend.log friend.out syncbloom.log; do echo "$f:"; tail -n 6 "$T/$f" | cut -c1-400; done; exit 1; fi
+if [ "$(cat "$T/again")" = "no no no no " ]; then echo "ok    without a question, and only for the link that was clicked, once"; else echo "WRONG $(cat "$T/again")"; exit 1; fi
 if grep -q '"timeOffset": [1-9].*"timesWatched": 0' "$T/started"; then echo "ok    a few seconds after the start it is in Continue Watching: $(cat "$T/started")"; else echo "WRONG not in Continue Watching after the start: $(cat "$T/started")"; tail -n 6 "$T/syncbloom.log" | cut -c1-400; exit 1; fi
 if [ "$(cat "$T/watched")" = "movie tt0063350 tt0063350 ok" ]; then echo "ok    the link says which film it is, and Stremio hears that it is finished"; else echo "WRONG $(cat "$T/watched")"; exit 1; fi
 db=$(find "$T/home/data" -name localstorage.sqlite3 | head -1)

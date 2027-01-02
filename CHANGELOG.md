@@ -6,6 +6,7 @@ A new number in `VERSION`, with its part here, makes a new release by itself.
 **AniList knows it as soon as an episode starts in SyncBloom,** on Linux and Windows. You need SyncBloom 0.9.4 or newer.
 - Add-ons such as animeo hear it after a few seconds of playing, just as if you played it in Stremio. Before, they only heard it when the episode was finished.
 - It is in Continue Watching right away too.
+- **Linux: Open in SyncBloom plays right away,** without the question "Another app wants to play a video". SyncBloom asks StremBloom if you clicked that video. Links from websites still ask first. On Windows the question stays for now.
 
 ## 0.7.1
 **Linux: a switch for a page that freezes.** You could still scroll, but clicking did nothing and new items did not load. We saw it on a 280 Hz screen with the computer on Power Save. It is a mistake in WebKit, the part that draws the page.

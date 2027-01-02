@@ -94,7 +94,7 @@ Ctrl+g switches the glow. In Syncplay, choose mpv as the player and give it the 
 | `scripts/site.sh` | Signs it, and makes the page where updates come from |
 | `strembloom.gpg` | The public half of the key that updates are signed with |
 | `scripts/compare.sh` | Opens it with the glow and the line down the middle |
-| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version", `0010` what was watched in SyncBloom, `0011` the switch Fix a frozen page |
+| `patches/` | The changes to Stremio and its mpv: `0001` HDR, glow and options, `0002` to `0005` fixes from others and a newer server, `0006` the update button, `0007` our item in Stremio's settings and What's new, `0008` Open in SyncBloom, `0009` no stripes in the title bar, those mean "test version", `0010` what was watched in SyncBloom, `0011` the switch Fix a frozen page, `0012` SyncBloom can ask if a link was clicked here |
 | `windows/` | Everything for Windows: Stremio's version (`stremio-version.txt`), our changes (`patches/`), `get-stremio.sh`, `build.ps1`, the installer (`installer.iss`) and `test.py`, which uses the installed app |
 | `icon/` | Stremio's logo, the same one in our colours, and the title above (`scripts/make-title.py`) |
 | `shaders/anime-glow.glsl` | The glow |

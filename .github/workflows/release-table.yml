@@ -1,0 +1,32 @@
+# After a release: adds a table with the downloads, how often they were downloaded, and a virus scan by VirusTotal.
+# It is apart from the release itself, so a problem with a scan never stops a release.
+# By hand, for an older release or the newest scan results: Run workflow, and type its tag, like v1.2.3.
+name: Download table
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release, or all for every release without a table. Empty is the newest, if it has no table yet
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: release-table
+
+jobs:
+  table:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 .github/release-table-test.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          TAG: ${{ inputs.tag }}
+        run: python3 .github/release-table.py "$TAG"

@@ -29,6 +29,7 @@ IsRuntime=false
 GPGKey=$(base64 --wrap=0 strembloom.gpg)
 RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
 R
+cp build/site/StremBloom.flatpakref build/signed/   # also in the release: GitHub counts downloads there, not on our page
 cp VERSION build/site/version.txt   # the app reads this every time it opens
 cat > build/site/index.html <<H
 <!doctype html><meta charset="utf-8"><title>StremBloom</title>

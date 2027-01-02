@@ -1,0 +1,14 @@
+diff --git a/data/stremio.sh b/data/stremio.sh
+index 8d70727..77cc142 100644
+--- a/data/stremio.sh
++++ b/data/stremio.sh
+@@ -2,6 +2,9 @@
+ 
+ # https://github.com/Stremio/stremio-linux-shell/pull/108
+ export GSK_RENDERER=opengl
++# WebKit can lose the screen's "ready to draw" signal and never ask for it again: the page then scrolls, but
++# clicks do nothing. So it gets a plain clock of 60 per second. The video is not drawn by WebKit. 0 is off.
++export WEBKIT_FORCE_VBLANK_TIMER="${WEBKIT_FORCE_VBLANK_TIMER:-1}"
+ 
+ # Ignore host font caches, which can be written in an incompatible format by other programs
+ if [ -f /app/etc/fonts/stremio.conf ]; then

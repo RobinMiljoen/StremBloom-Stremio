@@ -2,6 +2,12 @@
 
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
+## 0.7.1
+**Linux: fix for a page that freezes.** On some screens you could still scroll, but clicking did nothing and new items did not load.
+- The menus now move at 60 pictures per second at most. The video is not changed.
+- Still frozen, or do you want it the old way? Tell us on GitHub. The old way: `flatpak override --user --env=WEBKIT_FORCE_VBLANK_TIMER=0 io.github.robinmiljoen.StremGlow`
+- **Windows:** nothing new in the app.
+
 ## 0.7.0
 **What you watch in SyncBloom counts in Stremio now,** on Linux and Windows. You need SyncBloom 0.9 or newer.
 - **How far you were, watched, and the next episode:** just as if you played it in Stremio. Use **Open in SyncBloom**, a copied link does not say which episode it is.

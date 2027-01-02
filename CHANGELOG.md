@@ -3,9 +3,9 @@
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
 ## 0.7.1
-**Linux: fix for a page that freezes.** On some screens you could still scroll, but clicking did nothing and new items did not load.
-- The menus now move at 60 pictures per second at most. The video is not changed.
-- Still frozen, or do you want it the old way? Tell us on GitHub. The old way: `flatpak override --user --env=WEBKIT_FORCE_VBLANK_TIMER=0 io.github.robinmiljoen.StremGlow`
+**Linux: a switch for a page that freezes.** On some screens, such as 280 Hz, you could still scroll, but clicking did nothing and new items did not load. That is a mistake in WebKit, the part that draws the page.
+- **Do you have this?** Click the gear, **HDR and glow**, and switch on **Fix a frozen page**. If you can't click there: use the three lines in the title bar, then Preferences. Quit StremBloom, also in the tray, and start it again.
+- It is off at first. With it, the menus move at 60 pictures per second at most. The video is not changed.
 - **Windows:** nothing new in the app.
 
 ## 0.7.0

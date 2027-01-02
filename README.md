@@ -51,7 +51,7 @@ Click the gear, then **HDR and glow**. Or the three lines in the title bar, then
 
 | Option | Standard | What it does |
 |---|---|---|
-| Fix a frozen page | off | For screens where you can scroll but not click, for example at 280 Hz. Menus move at 60 pictures per second then, video stays the same. Needs a restart of StremBloom, also in the tray. Linux only |
+| Fix a frozen page | off | For when you can scroll but not click. Turning off Power Save in your system settings can fix that too, try it first. With the switch, menus move at 60 pictures per second then, video stays the same. Needs a restart of StremBloom, also in the tray. Linux only |
 | HDR | on | Off gives you the player of the normal Stremio. Needs a restart of Stremio |
 | Glow for normal video | off | The glow. Only use it on a screen with HDR on |
 | Glow strength | 360 | How bright white gets, in nits. 203 is no change. More than your screen can show has no use |
@@ -66,7 +66,7 @@ flatpak uninstall --user --delete-data io.github.robinmiljoen.StremGlow
 Your normal Stremio is not touched.
 
 ## If something is wrong
-- **You can scroll, but not click (Linux):** three lines in the title bar, Preferences, **Fix a frozen page**. Then quit StremBloom, also in the tray, and start it again.
+- **You can scroll, but not click (Linux):** turn off Power Save in your system settings. We saw this on a 280 Hz screen with Power Save on. Or keep it on, and use the switch: three lines in the title bar, Preferences, **Fix a frozen page**. Then quit StremBloom, also in the tray, and start it again.
 - **The picture looks washed out or too bright:** check that HDR is on for your screen, or switch the glow off.
 - **No picture:** start it with `flatpak run --user --env=STREMBLOOM_HDR=0 io.github.robinmiljoen.StremGlow`. That uses Stremio's normal player.
 - **You want to share a log:** read it first. A log made with `RUST_LOG` can hold links you watched and IP addresses. Without it, almost nothing is logged.

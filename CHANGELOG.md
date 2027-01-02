@@ -3,8 +3,9 @@
 A new number in `VERSION`, with its part here, makes a new release by itself.
 
 ## 0.7.1
-**Linux: a switch for a page that freezes.** On some screens, such as 280 Hz, you could still scroll, but clicking did nothing and new items did not load. That is a mistake in WebKit, the part that draws the page.
-- **Do you have this?** Click the gear, **HDR and glow**, and switch on **Fix a frozen page**. If you can't click there: use the three lines in the title bar, then Preferences. Quit StremBloom, also in the tray, and start it again.
+**Linux: a switch for a page that freezes.** You could still scroll, but clicking did nothing and new items did not load. We saw it on a 280 Hz screen with the computer on Power Save. It is a mistake in WebKit, the part that draws the page.
+- **Do you have this?** First turn off **Power Save** in your system settings (Balanced is fine).
+- **Want to keep Power Save on?** Click the gear, **HDR and glow**, and switch on **Fix a frozen page**. If you can't click there: use the three lines in the title bar, then Preferences. Quit StremBloom, also in the tray, and start it again.
 - It is off at first. With it, the menus move at 60 pictures per second at most. The video is not changed.
 - **Windows:** nothing new in the app.
 

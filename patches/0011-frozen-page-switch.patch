@@ -14,14 +14,14 @@ index 11b637f..03385a2 100644
              <default>"~/.config/mpv/mpv.conf"</default>
              <summary>Location of the MPV configuration file</summary>
 diff --git a/data/stremio.sh b/data/stremio.sh
-index 8d70727..460ff7a 100644
+index 8d70727..eb0298b 100644
 --- a/data/stremio.sh
 +++ b/data/stremio.sh
 @@ -3,6 +3,13 @@
  # https://github.com/Stremio/stremio-linux-shell/pull/108
  export GSK_RENDERER=opengl
  
-+# With some screens, such as 280 Hz, WebKit stops drawing the page: it still scrolls, but clicks do nothing.
++# With Power Save on and a fast screen (seen at 280 Hz), WebKit stops drawing the page: it still scrolls, but clicks do nothing.
 +# The switch "Fix a frozen page" gives it a plain clock of 60 per second instead of the screen's own signal.
 +# WebKit reads this once, at the start. Who sets it from outside (1 or 0) wins from the switch.
 +if [ -z "${WEBKIT_FORCE_VBLANK_TIMER:-}" ] && [ "$(gsettings get "$FLATPAK_ID" steady-page)" = true ]; then
@@ -55,7 +55,7 @@ index c7cad0c..6fd91ae 100644
          settings.bind("glow", &*self.glow, "active").build();
          settings
 diff --git a/src/app/dialogs/preferences/preferences.xml b/src/app/dialogs/preferences/preferences.xml
-index 3edae67..63e831f 100644
+index 3edae67..4302612 100644
 --- a/src/app/dialogs/preferences/preferences.xml
 +++ b/src/app/dialogs/preferences/preferences.xml
 @@ -35,6 +35,13 @@
@@ -66,7 +66,7 @@ index 3edae67..63e831f 100644
 +                        <child>
 +                            <object class="AdwSwitchRow" id="steady_page">
 +                                <property name="title" translatable="yes">Fix a frozen page</property>
-+                                <property name="subtitle" translatable="yes">If you can scroll but not click, for example at 280 Hz. Menus move at 60 pictures per second then, video stays the same. Works after quitting Stremio, also in the tray</property>
++                                <property name="subtitle" translatable="yes">If you can scroll but not click. First turn off Power Save in your system settings, that can cause it. Or use this: menus then move at 60 pictures per second, video stays the same. Works after quitting Stremio, also in the tray</property>
 +                            </object>
 +                        </child>
                      </object>

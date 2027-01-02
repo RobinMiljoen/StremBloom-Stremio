@@ -101,6 +101,30 @@ begin
   end;
 end;
 
+{ An update that is still busy holds on to our files, so let it finish first. 30 seconds at most }
+function InitializeUninstall: Boolean;
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  while CheckForMutexes('StremBloomSetup') and (Tries < 60) do
+  begin
+    Sleep(500);
+    Tries := Tries + 1;
+  end;
+  Result := True;
+end;
+
+{ A file that Windows is still removing counts as gone for FileExists. This one still sees it }
+function IsInFolder(Name: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := FindFirst(Name, Found);
+  if Result then
+    FindClose(Found);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Server: String;
@@ -113,11 +137,16 @@ begin
     { Seen in a test: this one can still be held for a moment by a StremBloom that was just closed }
     Server := ExpandConstant('{app}\server.js');
     Tries := 0;
-    while FileExists(Server) and not DeleteFile(Server) and (Tries < 20) do
+    while IsInFolder(Server) and (Tries < 80) do
     begin
+      DeleteFile(Server);
       Sleep(250);
       Tries := Tries + 1;
     end;
+    { These were not empty yet when the uninstaller tried them. With your login in it, the first one stays }
+    RemoveDir(ExpandConstant('{app}'));
+    DelTree(ExpandConstant('{localappdata}\StremBloom\updates'), True, True, True);
+    RemoveDir(ExpandConstant('{localappdata}\StremBloom'));
   end;
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
     if MsgBox('Also remove your login and options? The normal Stremio keeps its own.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

@@ -7,7 +7,7 @@ A new number in `VERSION`, with its part here, makes a new release by itself.
 - **Do you have this?** First turn off **Power Save** in your system settings (Balanced is fine).
 - **Want to keep Power Save on?** Click the gear, **HDR and glow**, and switch on **Fix a frozen page**. If you can't click there: use the three lines in the title bar, then Preferences. Quit StremBloom, also in the tray, and start it again.
 - It is off at first. With it, the menus move at 60 pictures per second at most. The video is not changed.
-- **Windows:** nothing new in the app.
+- **Windows:** removing StremBloom right after an update does not leave files behind any more.
 
 ## 0.7.0
 **What you watch in SyncBloom counts in Stremio now,** on Linux and Windows. You need SyncBloom 0.9 or newer.

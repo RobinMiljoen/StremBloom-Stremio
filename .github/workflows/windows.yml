@@ -83,7 +83,7 @@ jobs:
           Start-Process "$env:LOCALAPPDATA\Programs\StremBloom\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES',"/LOG=$pwd\uninstall.log" -Wait
           Start-Sleep 3
           foreach ($file in "$env:LOCALAPPDATA\Programs\StremBloom\StremBloom.exe", "$env:LOCALAPPDATA\Programs\StremBloom\server.js", 'HKCU:\Software\Classes\stremio') {
-            if (Test-Path $file) { Write-Output "FAIL still there: $file"; Get-Content uninstall.log; exit 1 }
+            if (Test-Path $file) { Write-Output "FAIL still there: $file"; Get-Content uninstall.log; Get-Process | Where-Object Name -match 'strem|unins|setup|webview|curl|node' | Format-Table Id, Name, StartTime; exit 1 }
           }
           Write-Output 'ok   removed'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -91,13 +91,14 @@ index 43e5f12..84be299 100644
                                  Ok(IpcEvent::Discord(IpcEventDiscord::Disconnect))
 diff --git a/src/app/ipc/watched.js b/src/app/ipc/watched.js
 new file mode 100644
-index 0000000..05d5a8b
+index 0000000..b7a78ba
 --- /dev/null
 +++ b/src/app/ipc/watched.js
-@@ -0,0 +1,149 @@
-+// SyncBloom tells what was watched there, and this puts it in Stremio as if it was played here: watched, the next
+@@ -0,0 +1,156 @@
++// SyncBloom tells what is watched there, and this puts it in Stremio as if it was played here: watched, the next
 +// episode, and the time. Stremio's own player model does the counting, so it goes to your account like always.
-+// Trackers such as animeo have no message for "finished": they count an episode when its subtitles are asked for.
++// Trackers such as animeo have no message for "started" or "finished": they count an episode when its subtitles are
++// asked for. Stremio does that at the start, so we do too, and once more at the end.
 +(() => {
 +    const OPENED = 'strembloom-opened'; // The sources that were opened in SyncBloom, newest last
 +    const DONE = 'strembloom-watched'; // What is already in Stremio, so that nothing counts twice
@@ -220,6 +221,8 @@ index 0000000..05d5a8b
 +        return answers.every(Boolean);
 +    };
 +
++    let heard = null; // The video that trackers know was started, and how far it was
++
 +    // 'ok', 'later' (try again), or 'no' (Stremio does not know this video)
 +    const handle = async (report) => {
 +        if (!window.core || inPlayer()) return 'later';
@@ -229,7 +232,11 @@ index 0000000..05d5a8b
 +            if (result !== 'ok') return result;
 +            if (report.finished) save(DONE, [...load(DONE), report.id]);
 +        }
-+        return !report.finished || await tellTrackers(report, profile.addons) ? 'ok' : 'later';
++        const { video, time, finished } = report;
++        const isStart = heard?.video !== video || time < heard.time; // Further back: opened again
++        if ((finished || isStart) && !await tellTrackers(report, profile.addons)) return 'later';
++        heard = finished ? null : { video, time };
++        return 'ok';
 +    };
 +
 +    let last = Promise.resolve(); // One at a time: there is one player model

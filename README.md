@@ -14,7 +14,7 @@ It is a small set of changes on top of Stremio. It stays the Stremio you know, w
 - **Static** (small dots from compression) is taken out a little while the glow is on.
 
 - **Open in SyncBloom:** right-click a source to watch it together with friends in [SyncBloom](https://github.com/RobinMiljoen/SyncBloom-Syncplay). Only there if SyncBloom is on your PC, in a version that can do this.
-- **What you watch in SyncBloom counts in Stremio** (SyncBloom 0.9 or newer): how far you were, watched, and the next episode in Continue Watching. Add-ons that keep a list, such as animeo for AniList, hear it when the episode is finished. Open the video with Open in SyncBloom, because a copied link does not say which episode it is.
+- **What you watch in SyncBloom counts in Stremio** (SyncBloom 0.9 or newer): how far you were, watched, and the next episode in Continue Watching. Add-ons that keep a list, such as animeo for AniList, hear it as soon as the episode starts. Open the video with Open in SyncBloom, because a copied link does not say which episode it is.
 
 ## Windows
 You need Windows 10 (version 1809 or newer) or 11, a normal 64-bit PC, and for the glow a screen with HDR **switched on** in Windows (Win+Alt+B).
